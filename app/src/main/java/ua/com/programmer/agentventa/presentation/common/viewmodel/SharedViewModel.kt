@@ -225,8 +225,19 @@ class SharedViewModel @Inject constructor(
         _sharedParams.value = _sharedParams.value.copy(
             restsOnly = preference.getBoolean("show_rests_only", false),
             sortByName = preference.getBoolean("sort_by_name", false),
-            ignoreBarcodeReads = preference.getBoolean("ignore_sequential_barcodes", false)
+            ignoreBarcodeReads = preference.getBoolean("ignore_sequential_barcodes", false),
+            defaultQuantity = readDefaultQuantity()
         )
+    }
+
+    private fun readDefaultQuantity(): Double {
+        return preference.getString("default_item_quantity", "")
+            ?.replace(",", ".")
+            ?.toDoubleOrNull() ?: 0.0
+    }
+
+    fun setDefaultQuantity(value: Double) {
+        _sharedParams.value = _sharedParams.value.copy(defaultQuantity = value)
     }
 
     fun loadImage(product: LProduct, view: ImageView, rotation: Int = 0) {

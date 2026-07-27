@@ -56,6 +56,7 @@ class PickerFragment: Fragment(), MenuProvider {
     private var updatingDiscountPercent = false
     private var updatingDiscountPrice = false
     private var canEditDiscount = false
+    private var quantityPrefilled = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -216,6 +217,17 @@ class PickerFragment: Fragment(), MenuProvider {
             itemDescription.text = product.description
             itemCode.text = product.code
             editQuantity.hint = product.quantity.formatAsInt(3,"")
+
+            // Prefill the quantity once, only for a product not yet in the document
+            if (!quantityPrefilled) {
+                quantityPrefilled = true
+                val defaultQuantity = sharedModel.sharedParamsFlow.value.defaultQuantity
+                if (defaultQuantity > 0 && product.quantity == 0.0) {
+                    // formatAsInt appends a trailing space, which would break re-parsing
+                    editQuantity.setText(defaultQuantity.formatAsInt(3,"").trim())
+                }
+            }
+
             availableQuantity.text = product.rest.formatAsInt(3,"0")
             boxIsPacked.isChecked = product.isPacked
             boxIsDemand.isChecked = product.isDemand

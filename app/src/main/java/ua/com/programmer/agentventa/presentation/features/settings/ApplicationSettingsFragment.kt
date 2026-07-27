@@ -38,6 +38,12 @@ class ApplicationSettingsFragment: PreferenceFragmentCompat(), SharedPreferences
             "sort_by_name" -> {
                 sharedModel.setSortByName(sharedPreferences?.getBoolean(pref, false) ?: false)
             }
+            "default_item_quantity" -> {
+                val value = sharedPreferences?.getString(pref, "")
+                    ?.replace(",", ".")
+                    ?.toDoubleOrNull() ?: 0.0
+                sharedModel.setDefaultQuantity(value)
+            }
             "websocket_idle_interval_minutes" -> {
                 val intervalMinutes = sharedPreferences?.getString(pref, "15")?.toIntOrNull() ?: 15
                 // Reschedule the periodic REST relay background sync.
