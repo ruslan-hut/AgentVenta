@@ -178,15 +178,17 @@ class OrderFragment: Fragment(), MenuProvider {
     }
 
     fun saveDocument() {
-        // check if document is ready to process
-        if (notReadyToProcess()) return
-        // check if fiscal service is ready if document is fiscal
-        if (viewModel.isFiscal() && fiscalServiceNotReady()) return
-        // update ui elements and show progress bar
-        saveInProgress(true)
-        // prepare document to save - and process
-        viewModel.prepareToSave {
-            fiscalModel.createReceipt(it)
+        viewLifecycleOwner.lifecycleScope.launch {
+            // check if document is ready to process
+            if (notReadyToProcess()) return@launch
+            // check if fiscal service is ready if document is fiscal
+            if (viewModel.isFiscal() && fiscalServiceNotReady()) return@launch
+            // update ui elements and show progress bar
+            saveInProgress(true)
+            // prepare document to save - and process
+            viewModel.prepareToSave {
+                fiscalModel.createReceipt(it)
+            }
         }
     }
 
@@ -370,16 +372,14 @@ class OrderFragment: Fragment(), MenuProvider {
         }
     }
 
-    private fun notReadyToProcess(): Boolean {
-        if (viewModel.notReadyToProcess()) {
-            AlertDialog.Builder(requireContext())
-                .setTitle(getString(R.string.warning))
-                .setMessage(getString(R.string.error_cannot_process))
-                .setPositiveButton(getString(R.string.OK), null)
-                .show()
-            return true
-        }
-        return false
+    private suspend fun notReadyToProcess(): Boolean {
+        val messageRes = viewModel.processBlockMessage() ?: return false
+        AlertDialog.Builder(requireContext())
+            .setTitle(getString(R.string.warning))
+            .setMessage(getString(messageRes))
+            .setPositiveButton(getString(R.string.OK), null)
+            .show()
+        return true
     }
 
     private fun saveInProgress(progress: Boolean) {

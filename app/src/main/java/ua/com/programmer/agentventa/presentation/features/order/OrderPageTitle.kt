@@ -68,6 +68,9 @@ class OrderPageTitle: Fragment() {
         binding.docIsReturn.setOnCheckedChangeListener { _, isChecked ->
             viewModel.onIsReturnClick(isChecked)
         }
+        binding.docIsDelivery.setOnCheckedChangeListener { _, isChecked ->
+            viewModel.onIsDeliveryClick(isChecked)
+        }
 
         binding.docNotes.setOnFocusChangeListener { _, hasFocus ->
             if (!hasFocus) {
@@ -97,6 +100,7 @@ class OrderPageTitle: Fragment() {
                 docDiscount.text = order.discount.toString()
                 elementDiscount.visibleIf(!options.complexDiscounts)
                 docIsReturn.isChecked = order.isReturn == 1
+                docIsDelivery.isChecked = order.isDelivery == 1
                 docTotalPrice.text = order.price.format(2)
                 docTotalQuantity.text = order.quantity.formatAsInt(3)
                 docNextPayment.text = order.nextPayment.format(2)
@@ -107,6 +111,8 @@ class OrderPageTitle: Fragment() {
                 titleStore.visibleIf(options.useStores)
                 docIsFiscal.visibleIf(order.isFiscal == 1)
                 elementReturns.visibleIf(options.allowReturn)
+                elementDelivery.visibleIf(options.allowDelivery)
+                elementDeliveryDate.visibleIf(options.useDeliveryDate)
                 elementPaymentType.visibleIf(options.allowPaymentType)
 
                 if (order.isProcessed > 0) {
@@ -116,6 +122,7 @@ class OrderPageTitle: Fragment() {
                     elementPriceType.isEnabled = false
                     docPaymentType.isEnabled = false
                     docIsReturn.isEnabled = false
+                    docIsDelivery.isEnabled = false
                     docNotes.isEnabled = false
                 } else {
                     docClient.isEnabled = true
@@ -124,6 +131,7 @@ class OrderPageTitle: Fragment() {
                     elementPriceType.isEnabled = options.allowPriceTypeChoose
                     docPaymentType.isEnabled = true
                     docIsReturn.isEnabled = true
+                    docIsDelivery.isEnabled = true
                     docNotes.isEnabled = true
                 }
 

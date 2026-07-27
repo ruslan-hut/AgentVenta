@@ -275,7 +275,8 @@ Push user settings to device.
 | lastLocationTime | number | Last received coordinate timestamp (seconds) |
 | watchList | array | Observable device list with userID and name |
 | currency | string | Display currency (e.g., "грн") |
-| requireDeliveryDate | boolean | Mandatory delivery date field |
+| requireDeliveryDate | boolean | Delivery date is mandatory — an order without `delivery_date` cannot be saved |
+| useDeliveryDate | boolean | Show the delivery date field in the order form |
 | checkOrderLocation | boolean | Validate location at order entry |
 | license | string | License key |
 | loadImages | boolean | Download product images |
@@ -289,6 +290,7 @@ Push user settings to device.
 | complexDiscounts | boolean | Enable per-client per-product discount system |
 | allowPriceEdit | boolean | Allow manual price editing when adding a product to an order |
 | allowDiscountEdit | boolean | Allow manual discount editing (percent / amount) in the order product picker; effective only when `complexDiscounts: true` |
+| allowDelivery | boolean | Show the delivery flag switch in the order form |
 
 ---
 
@@ -615,6 +617,7 @@ epoch base — the reference 1C module treats `time`/`time_saved` as seconds.
 | payment_type | string | `"CASH"` or `"CREDIT"` |
 | is_fiscal | number | Fiscal flag (1/0) |
 | is_return | number | Return flag (1/0) |
+| is_delivery | number | Delivery flag (1/0) |
 | is_processed | number | Locally finalized/locked flag (1/0) — device-local meaning, not "accepted by 1C" |
 | is_sent | number | Sent flag (1/0) |
 | status | string | Display status |
@@ -760,6 +763,7 @@ parent for the ERP.
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 3.6 | 2026-07-27 | Added order `is_delivery` flag (upload) with the `allowDelivery` option, and the `useDeliveryDate` option gating delivery date visibility; `requireDeliveryDate` is now enforced on save (previously accepted but ignored). |
 | 3.5 | 2026-07-24 | Split field-edit gating: added `allowDiscountEdit` option; `allowPriceEdit` now gates the price field only (discount fields gate on `allowDiscountEdit`). |
 | 3.4 | 2026-07-24 | Documented `allowPriceEdit` option (manual price editing in the order product picker). |
 | 3.3 | 2026-07-07 | Renamed to Data Management API; device ↔ relay transport switched from WebSocket to REST device API; fixed cross-links. |

@@ -25,12 +25,15 @@ class SaveOrderUseCase @Inject constructor(
 
     data class Params(
         val order: Order,
-        val markAsProcessed: Boolean = true
+        val markAsProcessed: Boolean = true,
+        val requireDeliveryDate: Boolean = false
     )
 
     override suspend fun execute(params: Params): Result<Order> {
         // Validate order before saving
-        val validationResult = validateOrderUseCase(params.order)
+        val validationResult = validateOrderUseCase(
+            ValidateOrderUseCase.Params(params.order, params.requireDeliveryDate)
+        )
         if (validationResult is Result.Error) {
             return validationResult
         }
@@ -90,36 +93,55 @@ class DeleteOrderUseCase @Inject constructor(
  */
 class ValidateOrderUseCase @Inject constructor(
     @ua.com.programmer.agentventa.di.CoroutineModule.IoDispatcher dispatcher: CoroutineDispatcher = Dispatchers.IO
-) : SuspendUseCase<Order, Order>(dispatcher) {
+) : SuspendUseCase<ValidateOrderUseCase.Params, Order>(dispatcher) {
 
-    override suspend fun execute(params: Order): Result<Order> {
+    data class Params(
+        val order: Order,
+        val requireDeliveryDate: Boolean = false
+    )
+
+    override suspend fun execute(params: Params): Result<Order> {
+        val order = params.order
+
         // Client is required
-        if (params.clientGuid.isNullOrEmpty()) {
+        if (order.clientGuid.isNullOrEmpty()) {
             return Result.Error(
-                DomainException.ValidationError("client", "Client is required")
+                DomainException.ValidationError(FIELD_CLIENT, "Client is required")
+            )
+        }
+
+        // Delivery date is required when the account option demands it
+        if (params.requireDeliveryDate && order.deliveryDate.isEmpty()) {
+            return Result.Error(
+                DomainException.ValidationError(FIELD_DELIVERY_DATE, "Delivery date is required")
             )
         }
 
         // For fiscal orders, additional validation
-        if (params.isFiscal == 1) {
-            if (params.price <= 0.0) {
+        if (order.isFiscal == 1) {
+            if (order.price <= 0.0) {
                 return Result.Error(
                     DomainException.ValidationError("price", "Price must be greater than zero for fiscal orders")
                 )
             }
-            if (params.quantity <= 0.0) {
+            if (order.quantity <= 0.0) {
                 return Result.Error(
                     DomainException.ValidationError("quantity", "Quantity must be greater than zero for fiscal orders")
                 )
             }
-            if (params.paymentType.isEmpty()) {
+            if (order.paymentType.isEmpty()) {
                 return Result.Error(
                     DomainException.ValidationError("paymentType", "Payment type is required for fiscal orders")
                 )
             }
         }
 
-        return Result.Success(params)
+        return Result.Success(order)
+    }
+
+    companion object {
+        const val FIELD_CLIENT = "client"
+        const val FIELD_DELIVERY_DATE = "deliveryDate"
     }
 }
 

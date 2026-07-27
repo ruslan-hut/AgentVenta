@@ -15,6 +15,8 @@ import org.robolectric.annotation.Config
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.whenever
+import ua.com.programmer.agentventa.R
 import ua.com.programmer.agentventa.data.local.entity.Client
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.mockito.kotlin.doReturn
@@ -401,6 +403,63 @@ class OrderViewModelTest {
         // Assert
         assertThat(error).isNotNull()
         assertThat(error).contains("Client is required")
+    }
+
+    @Test
+    fun `validateOrder returns error for missing delivery date when required`() = runTest {
+        // Arrange
+        whenever(accountStateManager.options) doReturn
+                MutableStateFlow(UserOptions(isEmpty = false, requireDeliveryDate = true))
+        val order = TestFixtures.createOrder1().copy(
+            clientGuid = TestFixtures.CLIENT_1_GUID,
+            deliveryDate = ""
+        )
+        orderRepository.addOrder(order)
+        viewModel.setCurrentDocument(order.guid)
+        advanceUntilIdle()
+
+        // Act
+        val error = viewModel.validateOrder()
+        val messageRes = viewModel.processBlockMessage()
+
+        // Assert
+        assertThat(error).isNotNull()
+        assertThat(error).contains("Delivery date is required")
+        assertThat(messageRes).isEqualTo(R.string.error_no_delivery_date)
+    }
+
+    @Test
+    fun `validateOrder passes when delivery date required and present`() = runTest {
+        // Arrange
+        whenever(accountStateManager.options) doReturn
+                MutableStateFlow(UserOptions(isEmpty = false, requireDeliveryDate = true))
+        val order = TestFixtures.createOrder1().copy(
+            clientGuid = TestFixtures.CLIENT_1_GUID,
+            deliveryDate = "01-01-2026"
+        )
+        orderRepository.addOrder(order)
+        viewModel.setCurrentDocument(order.guid)
+        advanceUntilIdle()
+
+        // Act & Assert
+        assertThat(viewModel.validateOrder()).isNull()
+        assertThat(viewModel.processBlockMessage()).isNull()
+    }
+
+    @Test
+    fun `validateOrder ignores empty delivery date when not required`() = runTest {
+        // Arrange
+        val order = TestFixtures.createOrder1().copy(
+            clientGuid = TestFixtures.CLIENT_1_GUID,
+            deliveryDate = ""
+        )
+        orderRepository.addOrder(order)
+        viewModel.setCurrentDocument(order.guid)
+        advanceUntilIdle()
+
+        // Act & Assert
+        assertThat(viewModel.validateOrder()).isNull()
+        assertThat(viewModel.processBlockMessage()).isNull()
     }
 
     @Test

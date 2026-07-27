@@ -7,7 +7,9 @@ data class UserOptions(
     val userId: String = "",
     val allowPriceTypeChoose: Boolean = false,
     val allowReturn: Boolean = false,
+    val allowDelivery: Boolean = false,
     val requireDeliveryDate: Boolean = false,
+    val useDeliveryDate: Boolean = false,
     val locations: Boolean = false,
     val lastLocationTime: Long = 0,
     val sendPushToken: Boolean = false,
@@ -49,7 +51,9 @@ fun UserOptions.toJson(): String {
     json.put("userId", userId)
     json.put("allowPriceTypeChoose", allowPriceTypeChoose)
     json.put("allowReturn", allowReturn)
+    json.put("allowDelivery", allowDelivery)
     json.put("requireDeliveryDate", requireDeliveryDate)
+    json.put("useDeliveryDate", useDeliveryDate)
     json.put("locations", locations)
     json.put("lastLocationTime", lastLocationTime)
     json.put("sendPushToken", sendPushToken)

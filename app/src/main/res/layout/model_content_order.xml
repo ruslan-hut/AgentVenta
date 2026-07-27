@@ -110,6 +110,7 @@
 
             <!-- Delivery date - clickable selector -->
             <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/element_delivery_date"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
@@ -262,6 +263,31 @@
 
                 <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/doc_isReturn"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+
+            <!-- Delivery switch -->
+            <LinearLayout
+                android:id="@+id/element_delivery"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:minHeight="48dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:layout_marginTop="8dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:textAppearance="?attr/textAppearanceBodyLarge"
+                    android:text="@string/doc_isdelivery" />
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/doc_isDelivery"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content" />
             </LinearLayout>

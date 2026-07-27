@@ -41,6 +41,14 @@ class FakeClientRepository(
         }
     }
 
+    override fun getSelectableDebts(guid: String, companyGuid: String): Flow<List<Debt>> = debts.map { list ->
+        list.filter { debt ->
+            debt.clientGuid == guid &&
+                    (companyGuid.isEmpty() || debt.companyGuid == companyGuid) &&
+                    debt.isTotal == 0 && (debt.hasContent == 1 || debt.sum > 0)
+        }
+    }
+
     override fun getDebt(guid: String, docId: String): Flow<Debt> = debts.map { list ->
         list.first { it.clientGuid == guid && it.docGuid == docId }
     }

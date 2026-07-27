@@ -69,6 +69,7 @@
     <string name="doc_client">Client</string>
     <string name="doc_payment">Paid by cash</string>
     <string name="doc_isreturn">Is return</string>
+    <string name="doc_isdelivery">Delivery</string>
     <string name="doc_notes">Notice</string>
     <string name="doc_total_price">Total price</string>
     <string name="doc_total_quantity">Total quantity</string>
@@ -376,6 +377,8 @@
     <string name="option_title_currency">Currency</string>
     <string name="option_title_differential_updates">Differential updates</string>
     <string name="option_title_allow_return">Allow returns</string>
+    <string name="option_title_allow_delivery">Allow delivery flag</string>
+    <string name="option_title_use_delivery_date">Use delivery date</string>
     <string name="option_title_use_demands">Use demands</string>
     <string name="option_title_edit_locations">Edit clients locations</string>
     <string name="option_title_clients_directions">Clients directions</string>

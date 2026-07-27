@@ -22,6 +22,7 @@
     <string name="doc_client">Клиент</string>
     <string name="doc_date">Дата</string>
     <string name="doc_isreturn">Возврат</string>
+    <string name="doc_isdelivery">Доставка</string>
     <string name="doc_notes">Примечание</string>
     <string name="doc_number">Номер</string>
     <string name="doc_payment">За наличные</string>
@@ -326,6 +327,8 @@
     <string name="option_title_currency">Валюта</string>
     <string name="option_title_differential_updates">Дифференциальное обновление</string>
     <string name="option_title_allow_return">Разрешить возвраты</string>
+    <string name="option_title_allow_delivery">Разрешить признак доставки</string>
+    <string name="option_title_use_delivery_date">Использовать дату доставки</string>
     <string name="option_title_use_demands">Использовать требования</string>
     <string name="option_title_edit_locations">Редактировать координаты клиентов</string>
     <string name="option_title_clients_directions">Маршруты клиентов</string>

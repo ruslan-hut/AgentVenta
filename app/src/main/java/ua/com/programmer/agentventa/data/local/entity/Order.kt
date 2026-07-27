@@ -52,6 +52,7 @@ data class Order(
     @ColumnInfo(name = "location_time") var locationTime: Long = 0,
     @ColumnInfo(name = "rest_type") var restType: String = "",
     @ColumnInfo(name = "is_return") var isReturn: Int = 0,
+    @ColumnInfo(name = "is_delivery") var isDelivery: Int = 0,
     @ColumnInfo(name = "is_processed") var isProcessed: Int = 0,
     @ColumnInfo(name = "is_sent") var isSent: Int = 0
 )
@@ -152,6 +153,7 @@ fun Order.toMap(account: String, content: List<Map<String,Any>>): Map<String,Any
     map["location_time"] = locationTime
     map["rest_type"] = restType
     map["is_return"] = isReturn
+    map["is_delivery"] = isDelivery
     map["is_processed"] = isProcessed
     map["is_sent"] = isSent
     map["items"] = content

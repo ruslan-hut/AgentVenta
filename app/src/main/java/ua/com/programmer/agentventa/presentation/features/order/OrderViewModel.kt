@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CoroutineDispatcher
+import ua.com.programmer.agentventa.R
 import ua.com.programmer.agentventa.data.local.entity.LClient
 import ua.com.programmer.agentventa.data.local.entity.LProduct
 import ua.com.programmer.agentventa.data.local.entity.Order
@@ -267,6 +268,13 @@ class OrderViewModel @Inject constructor(
         }
     }
 
+    fun onIsDeliveryClick(isChecked: Boolean) {
+        val isDelivery = if (isChecked) 1 else 0
+        if (order.isDelivery != isDelivery) {
+            updateDocument(order.copy(isDelivery = isDelivery))
+        }
+    }
+
     fun saveDocument() {
         val updated = markAsProcessed(order)
         updateDocumentWithResult(updated)
@@ -301,7 +309,7 @@ class OrderViewModel @Inject constructor(
      * Returns validation error message or null if valid.
      */
     suspend fun validateOrder(): String? {
-        return when (val result = validateOrderUseCase(order)) {
+        return when (val result = validateOrderUseCase(validationParams())) {
             is Result.Success -> null
             is Result.Error -> {
                 when (val ex = result.exception) {
@@ -313,18 +321,24 @@ class OrderViewModel @Inject constructor(
     }
 
     /**
-     * Legacy method for backward compatibility.
-     * Prefer using validateOrder() for detailed error messages.
+     * Validates the order and returns a string resource explaining why it cannot be
+     * processed, or null when the order is ready to save.
      */
-    fun notReadyToProcess(): Boolean {
-        if (order.clientGuid.isNullOrEmpty()) return true
-        if (order.isFiscal == 1) {
-            if (order.price == 0.0) return true
-            if (order.quantity == 0.0) return true
-            if (order.paymentType.isEmpty()) return true
+    suspend fun processBlockMessage(): Int? {
+        val result = validateOrderUseCase(validationParams())
+        if (result !is Result.Error) return null
+        val field = (result.exception as? DomainException.ValidationError)?.field
+        return if (field == ValidateOrderUseCase.FIELD_DELIVERY_DATE) {
+            R.string.error_no_delivery_date
+        } else {
+            R.string.error_cannot_process
         }
-        return false
     }
+
+    private fun validationParams() = ValidateOrderUseCase.Params(
+        order = order,
+        requireDeliveryDate = accountStateManager.options.value.requireDeliveryDate
+    )
 
     fun updateLocation(onComplete: () -> Unit) {
         viewModelScope.launch {
