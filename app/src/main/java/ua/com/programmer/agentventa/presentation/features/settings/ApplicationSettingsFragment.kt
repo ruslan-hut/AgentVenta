@@ -38,6 +38,9 @@ class ApplicationSettingsFragment: PreferenceFragmentCompat(), SharedPreferences
             "sort_by_name" -> {
                 sharedModel.setSortByName(sharedPreferences?.getBoolean(pref, false) ?: false)
             }
+            "item_editor_short_screen" -> {
+                sharedModel.setBriefItemEditor(sharedPreferences?.getBoolean(pref, false) ?: false)
+            }
             "default_item_quantity" -> {
                 val value = sharedPreferences?.getString(pref, "")
                     ?.replace(",", ".")

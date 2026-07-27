@@ -20,13 +20,20 @@ class OrderContentAdapter(
     : ListAdapter<LOrderContent, OrderContentAdapter.ItemViewHolder>(DiffCallback) {
 
     private var isClickable = true
+    private var usePackageMark = false
 
     fun setClickable(isClickable: Boolean) {
         this.isClickable = isClickable
     }
 
+    fun setUsePackageMark(value: Boolean) {
+        if (usePackageMark == value) return
+        usePackageMark = value
+        notifyDataSetChanged()
+    }
+
     class ItemViewHolder(private var binding: OrderContentLineBinding): RecyclerView.ViewHolder(binding.root) {
-        fun bind(item: LOrderContent) {
+        fun bind(item: LOrderContent, usePackageMark: Boolean) {
             binding.apply {
                 itemCode.text = item.code
                 itemName.text = item.description
@@ -34,7 +41,7 @@ class OrderContentAdapter(
                 itemPrice.text = item.getPriceFormatted()
                 itemQuantity.text = item.getQuantityFormatted()
                 itemSum.text = item.getSumFormatted()
-                itemIsPacked.visibleOrInvisibleIf(item.isPacked)
+                itemIsPacked.visibleOrInvisibleIf(usePackageMark && item.isPacked)
                 itemIsDemand.visibleOrInvisibleIf(item.isDemand)
                 if (item.discount != 0.0) {
                     itemDiscount.visibility = View.VISIBLE
@@ -93,6 +100,6 @@ class OrderContentAdapter(
     }
 
     override fun onBindViewHolder(holder: ItemViewHolder, position: Int) {
-        holder.bind(getItem(position))
+        holder.bind(getItem(position), usePackageMark)
     }
 }

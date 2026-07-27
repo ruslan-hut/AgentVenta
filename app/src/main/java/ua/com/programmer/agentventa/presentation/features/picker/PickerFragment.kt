@@ -33,6 +33,7 @@ import ua.com.programmer.agentventa.extensions.PriceCalculator
 import ua.com.programmer.agentventa.extensions.format
 import ua.com.programmer.agentventa.extensions.formatAsInt
 import ua.com.programmer.agentventa.extensions.round
+import ua.com.programmer.agentventa.extensions.visibleIf
 import ua.com.programmer.agentventa.presentation.common.viewmodel.SharedViewModel
 import ua.com.programmer.agentventa.utility.Constants
 import ua.com.programmer.agentventa.utility.Utils
@@ -112,7 +113,7 @@ class PickerFragment: Fragment(), MenuProvider {
         viewModel.priceList.observe(viewLifecycleOwner) { list ->
             loadedPriceList = list
             adapter.submitList(list)
-            val hidePrices = list.isEmpty() || !sharedModel.options.allowPriceTypeChoose
+            val hidePrices = list.isEmpty() || !sharedModel.options.allowPriceTypeChoose || briefEditor()
             binding?.blockPriceList?.visibility = if (hidePrices) View.GONE else View.VISIBLE
             val currentPrice = list.firstOrNull { it.isCurrent }
             if (currentPrice != null) {
@@ -206,6 +207,8 @@ class PickerFragment: Fragment(), MenuProvider {
         }
     }
 
+    private fun briefEditor() = sharedModel.sharedParamsFlow.value.briefItemEditor
+
     private fun updateView() {
 
         val product = loadedProduct ?: LProduct()
@@ -229,6 +232,8 @@ class PickerFragment: Fragment(), MenuProvider {
             }
 
             availableQuantity.text = product.rest.formatAsInt(3,"0")
+            // Brief editor: stock and package details are secondary info
+            availableQuantityView.visibleIf(!briefEditor())
             boxIsPacked.isChecked = product.isPacked
             boxIsDemand.isChecked = product.isDemand
 

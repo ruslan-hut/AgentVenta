@@ -93,7 +93,6 @@
     <string name="pref_title_payment_type_switch">Ознака оплати готівкою</string>
     <string name="pref_desc_payment_type_switch">Використовувати в документах ознаку оплати готівкою</string>
     <string name="pref_title_package_mark">Наявність пакування</string>
-    <string name="pref_desc_package_mark">Ознака товару в пакуванні</string>
     <string name="continue_edit">Продовжити</string>
     <string name="hint_press_back">Нажміть ще раз для виходу</string>
     <string name="pref_desc_rests_only">За умовчанням показувати тільки товари із залишками</string>

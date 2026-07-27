@@ -138,7 +138,6 @@
     <string name="pref_title_payment_type_switch">Payment type switch</string>
     <string name="pref_desc_payment_type_switch">Use payment type switch in documents to mark cash payments</string>
     <string name="pref_title_package_mark">Package mark</string>
-    <string name="pref_desc_package_mark">Enable packaged goods mark</string>
     <string name="continue_edit">Continue</string>
     <string name="hint_press_back">Press once again to exit</string>
     <string name="pref_desc_rests_only">By default, show goods items having rests only</string>

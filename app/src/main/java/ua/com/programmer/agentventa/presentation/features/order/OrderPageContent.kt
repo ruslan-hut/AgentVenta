@@ -67,6 +67,7 @@ class OrderPageContent: Fragment() {
                 // Bottom menu visibility is managed by OrderFragment
             }
             adapter.setClickable(editable)
+            adapter.setUsePackageMark(options.usePackageMark)
             setSelectedPaymentType(it.paymentType)
         }
 
