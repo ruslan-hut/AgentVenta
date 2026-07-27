@@ -7,6 +7,10 @@ import androidx.databinding.ViewDataBinding
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import androidx.core.content.ContextCompat
+import com.google.android.material.color.MaterialColors
+import com.google.android.material.card.MaterialCardView
+import ua.com.programmer.agentventa.R
 import ua.com.programmer.agentventa.data.local.entity.LProduct
 import ua.com.programmer.agentventa.databinding.GoodsListItemGroupBinding
 import ua.com.programmer.agentventa.databinding.GoodsSelectListItemBinding
@@ -34,12 +38,49 @@ class ProductListAdapter(
         showImages = show
     }
 
+    private var highlightOrdered = false
+    private var groupsInOrder: Set<String> = emptySet()
+
+    fun setHighlightOrdered(enabled: Boolean) {
+        if (highlightOrdered == enabled) return
+        highlightOrdered = enabled
+        notifyDataSetChanged()
+    }
+
+    fun setGroupsInOrder(groups: List<String>) {
+        val updated = groups.toSet()
+        if (groupsInOrder == updated) return
+        groupsInOrder = updated
+        notifyDataSetChanged()
+    }
+
+    private fun isHighlighted(product: LProduct): Boolean {
+        if (!highlightOrdered) return false
+        return if (product.isGroup) groupsInOrder.contains(product.guid)
+        else product.quantity != 0.0
+    }
+
     abstract class ItemViewHolder(binding: ViewDataBinding): RecyclerView.ViewHolder(binding.root) {
         abstract fun bind(
             product: LProduct,
             showImages: Boolean,
             loadImage: (LProduct, ImageView) -> Unit,
-            onImageClicked: (LProduct) -> Unit)
+            onImageClicked: (LProduct) -> Unit,
+            highlighted: Boolean)
+
+        /** Paints the row card with the accent colour when the item is in the current order. */
+        protected fun applyHighlight(card: MaterialCardView, highlighted: Boolean) {
+            val color = if (highlighted) {
+                ContextCompat.getColor(card.context, R.color.selected_item_background)
+            } else {
+                MaterialColors.getColor(
+                    card,
+                    com.google.android.material.R.attr.colorSurfaceContainerLowest,
+                    ContextCompat.getColor(card.context, android.R.color.transparent)
+                )
+            }
+            card.setCardBackgroundColor(color)
+        }
     }
 
     class ProductViewHolder(private var binding: ProductListItemBinding): ItemViewHolder(binding as ViewDataBinding) {
@@ -47,7 +88,8 @@ class ProductListAdapter(
             product: LProduct,
             showImages: Boolean,
             loadImage: (LProduct, ImageView) -> Unit,
-            onImageClicked: (LProduct) -> Unit) {
+            onImageClicked: (LProduct) -> Unit,
+            highlighted: Boolean) {
             binding.apply {
                 itemName.text = product.description
                 itemQuantity.text = product.rest.formatAsInt(3,"-",product.unit)
@@ -76,10 +118,12 @@ class ProductListAdapter(
             product: LProduct,
             showImages: Boolean,
             loadImage: (LProduct, ImageView) -> Unit,
-            onImageClicked: (LProduct) -> Unit
+            onImageClicked: (LProduct) -> Unit,
+            highlighted: Boolean
         ) {
 
             binding.apply {
+                applyHighlight(itemCard, highlighted)
                 itemName.text = product.description
                 itemUnit.text = product.unit
                 itemPrice.text = product.price.format(2,"--")
@@ -119,8 +163,10 @@ class ProductListAdapter(
             product: LProduct,
             showImages: Boolean,
             loadImage: (LProduct, ImageView) -> Unit,
-            onImageClicked: (LProduct) -> Unit) {
+            onImageClicked: (LProduct) -> Unit,
+            highlighted: Boolean) {
             binding.apply {
+                applyHighlight(itemCard, highlighted)
                 itemName.text = product.description
                 itemCode.text = product.code
             }
@@ -173,7 +219,8 @@ class ProductListAdapter(
     }
 
     override fun onBindViewHolder(holder: ItemViewHolder, position: Int) {
-        holder.bind(getItem(position), showImages, sharedImageLoader, onImageClicked)
+        val product = getItem(position)
+        holder.bind(product, showImages, sharedImageLoader, onImageClicked, isHighlighted(product))
     }
 
     override fun getItem(position: Int): LProduct {

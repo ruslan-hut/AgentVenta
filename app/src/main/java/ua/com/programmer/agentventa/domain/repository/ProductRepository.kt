@@ -10,5 +10,6 @@ interface ProductRepository {
     fun getProduct(guid: String, orderGuid: String, priceType: String): Flow<LProduct>
     fun getProducts(parameters: SharedParameters): Flow<List<LProduct>>
     fun fetchProductPrices(guid: String, currentPriceType: String): Flow<List<LPrice>>
+    fun getGroupsInOrder(orderGuid: String): Flow<List<String>>
     suspend fun getProductByBarcode(barcode: String, orderGuid: String, priceType: String): LProduct?
 }

@@ -96,6 +96,10 @@ class ProductListFragment: Fragment(), MenuProvider {
             adapter.submitList(it)
         }
 
+        viewModel.groupsInOrder.observe(this.viewLifecycleOwner) {
+            adapter.setGroupsInOrder(it)
+        }
+
         viewModel.currentGroup.observe(this.viewLifecycleOwner) {
             val desc = it?.description ?: ""
             val title = desc.ifBlank { getString(R.string.header_goods_list) }
@@ -105,6 +109,7 @@ class ProductListFragment: Fragment(), MenuProvider {
         sharedModel.sharedParams.observe(this.viewLifecycleOwner) { params ->
 
             viewModel.setListParams(params)
+            adapter.setHighlightOrdered(params.highlightOrderedItems)
 
             if (params.priceType.isNotBlank()) {
                 binding.tableTop.visibility = View.VISIBLE

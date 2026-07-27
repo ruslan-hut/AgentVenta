@@ -38,6 +38,9 @@ class ApplicationSettingsFragment: PreferenceFragmentCompat(), SharedPreferences
             "sort_by_name" -> {
                 sharedModel.setSortByName(sharedPreferences?.getBoolean(pref, false) ?: false)
             }
+            "highlight_goods_in_order" -> {
+                sharedModel.setHighlightOrderedItems(sharedPreferences?.getBoolean(pref, false) ?: false)
+            }
             "item_editor_short_screen" -> {
                 sharedModel.setBriefItemEditor(sharedPreferences?.getBoolean(pref, false) ?: false)
             }

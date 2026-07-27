@@ -3,6 +3,7 @@ package ua.com.programmer.agentventa.data.repository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import ua.com.programmer.agentventa.presentation.common.viewmodel.SharedParameters
 import ua.com.programmer.agentventa.data.local.dao.ProductDao
@@ -68,6 +69,13 @@ class ProductRepositoryImpl @Inject constructor(
             productDao.fetchProductPrices(currentDbGuid, guid, currentPriceType).map {
                 it ?: emptyList()
             }
+        }
+    }
+
+    override fun getGroupsInOrder(orderGuid: String): Flow<List<String>> {
+        if (orderGuid.isEmpty()) return flowOf(emptyList())
+        return userAccountRepository.currentAccountGuid.flatMapLatest { currentDbGuid ->
+            productDao.getGroupsInOrder(currentDbGuid, orderGuid)
         }
     }
 

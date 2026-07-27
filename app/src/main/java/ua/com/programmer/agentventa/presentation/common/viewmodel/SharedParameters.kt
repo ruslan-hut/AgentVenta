@@ -14,6 +14,7 @@ data class SharedParameters(
     val ignoreBarcodeReads: Boolean = false,
     val defaultQuantity: Double = 0.0,
     val briefItemEditor: Boolean = false,
+    val highlightOrderedItems: Boolean = false,
     val clientProducts: Boolean = false,
     val priceType: String = "",
     val currentAccount: String = "",

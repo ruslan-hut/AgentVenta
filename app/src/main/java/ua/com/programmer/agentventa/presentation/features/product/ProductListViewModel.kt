@@ -36,6 +36,11 @@ class ProductListViewModel @Inject constructor(
         productRepository.getProduct(it).asLiveData()
     }
 
+    /** Guids of groups holding products already present in the current order. */
+    val groupsInOrder = listParams.switchMap {
+        productRepository.getGroupsInOrder(it.docGuid).asLiveData()
+    }
+
     private val _searchVisibility = MutableLiveData(View.GONE)
     val searchVisibility : LiveData<Int>
         get() = _searchVisibility

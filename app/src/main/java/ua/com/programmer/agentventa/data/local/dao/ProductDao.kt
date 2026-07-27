@@ -320,4 +320,19 @@ interface ProductDao {
         WHERE product.barcode LIKE :barcode AND product.db_guid = :currentDbGuid
     """)
     suspend fun getProductByBarcode(currentDbGuid: String, barcode: String, order: String, type: String): LProduct?
+
+    /**
+     * Guids of the product groups holding at least one product present in the given order.
+     * Used to highlight groups whose content is already in the document.
+     */
+    @Query("""
+        SELECT DISTINCT product.group_guid
+        FROM products AS product
+        INNER JOIN order_content AS content ON product.guid = content.product_guid
+        WHERE content.order_guid = :order
+            AND product.db_guid = :currentDbGuid
+            AND content.quantity > 0
+            AND product.group_guid <> ''
+    """)
+    fun getGroupsInOrder(currentDbGuid: String, order: String): Flow<List<String>>
 }

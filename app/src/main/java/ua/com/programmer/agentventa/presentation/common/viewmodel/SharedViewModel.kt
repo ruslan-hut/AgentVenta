@@ -227,7 +227,8 @@ class SharedViewModel @Inject constructor(
             sortByName = preference.getBoolean("sort_by_name", false),
             ignoreBarcodeReads = preference.getBoolean("ignore_sequential_barcodes", false),
             defaultQuantity = readDefaultQuantity(),
-            briefItemEditor = preference.getBoolean("item_editor_short_screen", false)
+            briefItemEditor = preference.getBoolean("item_editor_short_screen", false),
+            highlightOrderedItems = preference.getBoolean("highlight_goods_in_order", false)
         )
     }
 
@@ -243,6 +244,10 @@ class SharedViewModel @Inject constructor(
 
     fun setBriefItemEditor(value: Boolean) {
         _sharedParams.value = _sharedParams.value.copy(briefItemEditor = value)
+    }
+
+    fun setHighlightOrderedItems(value: Boolean) {
+        _sharedParams.value = _sharedParams.value.copy(highlightOrderedItems = value)
     }
 
     fun loadImage(product: LProduct, view: ImageView, rotation: Int = 0) {

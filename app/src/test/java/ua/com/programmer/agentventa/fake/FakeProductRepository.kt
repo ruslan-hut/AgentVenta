@@ -2,6 +2,7 @@ package ua.com.programmer.agentventa.fake
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import ua.com.programmer.agentventa.data.local.entity.LPrice
 import ua.com.programmer.agentventa.data.local.entity.LProduct
@@ -44,6 +45,17 @@ class FakeProductRepository(
             } else {
                 filtered
             }
+        }
+    }
+
+    override fun getGroupsInOrder(orderGuid: String): Flow<List<String>> {
+        if (orderGuid.isEmpty()) return flowOf(emptyList())
+        return products.map { list ->
+            val orderedGuids = list.filter { it.quantity != 0.0 }.map { it.guid }.toSet()
+            list.filter { !it.isGroup && orderedGuids.contains(it.guid) }
+                .map { it.groupGuid }
+                .filter { it.isNotEmpty() }
+                .distinct()
         }
     }
 
