@@ -260,37 +260,95 @@ Data is sent as a **flat array of objects** in the `data` field of the push requ
 
 Push user settings to device.
 
+Field order below mirrors the in-app **Settings → Options** screen, which renders these
+values read-only in the same groups.
+
+**Session & access**
+
 | Field | Type | Description |
 |-------|------|-------------|
 | value_id | string | Value: `"options"` |
 | token | string | Session authentication token |
+| userId | string | Device/user identifier; falls back to the account guid when absent |
+| license | string | License key (display only — never used for authorization) |
 | read | boolean | Read permissions enabled |
 | write | boolean | Write permissions enabled |
 | differentialUpdates | boolean | Supports differential data sync |
-| locations | boolean | GPS coordinate recording enabled |
-| clientsProducts | boolean | Client product list usage |
-| clientLocations | boolean | Load client coordinates |
-| editLocations | boolean | Client coordinate editing allowed |
-| clientsDirections | boolean | Additional client location list |
-| lastLocationTime | number | Last received coordinate timestamp (seconds) |
-| watchList | array | Observable device list with userID and name |
-| currency | string | Display currency (e.g., "грн") |
-| requireDeliveryDate | boolean | Delivery date is mandatory — an order without `delivery_date` cannot be saved |
-| useDeliveryDate | boolean | Show the delivery date field in the order form |
-| checkOrderLocation | boolean | Validate location at order entry |
-| license | string | License key |
-| loadImages | boolean | Download product images |
-| allowPriceTypeChoose | boolean | Allow price type selection |
-| showClientPriceOnly | boolean | Display only client-specific prices |
 | sendPushToken | boolean | Send push notification token |
+| debugLogsEnabled | boolean | Upload device debug logs to the relay |
+| watchList | string | Observable device list with userID and name. Parsed with `getString`, so a JSON array arrives stringified — send a string |
+
+**General**
+
+| Field | Type | Description |
+|-------|------|-------------|
+| currency | string | Display currency (e.g., "грн") |
+| loadImages | boolean | Download product images |
+| printingEnabled | boolean | Enable receipt printing from the order screen |
+
+**Prices & discounts**
+
+| Field | Type | Description |
+|-------|------|-------------|
+| allowPriceTypeChoose | boolean | Allow price type selection |
+| allowPriceEdit | boolean | Allow manual price editing when adding a product to an order |
+| showClientPriceOnly | boolean | Display only client-specific prices |
+| setClientPrice | boolean | Apply the client's price type to the order when a client is selected |
+| complexDiscounts | boolean | Enable per-client per-product discount system |
+| allowDiscountEdit | boolean | Allow manual discount editing (percent / amount) in the order product picker; effective only when `complexDiscounts: true` |
+
+**Orders**
+
+| Field | Type | Description |
+|-------|------|-------------|
+| allowReturn | boolean | Show the return flag switch in the order form |
+| allowDelivery | boolean | Show the delivery flag switch in the order form |
+| useDeliveryDate | boolean | Show the delivery date field in the order form |
+| requireDeliveryDate | boolean | Delivery date is mandatory — an order without `delivery_date` cannot be saved |
 | useDemands | boolean | Use "Need" flag in requests |
 | usePackageMark | boolean | Use "Package" flag in requests |
+| checkOrderLocation | boolean | Validate location at order entry |
+| allowPaymentType | boolean | Allow payment type selection. Defaults to **true** when the key is absent |
+| defaultPaymentType | string | Payment type preselected on new orders |
+
+**Clients**
+
+| Field | Type | Description |
+|-------|------|-------------|
+| defaultClient | string | Client guid preselected on new documents |
+| clientsProducts | boolean | Client product list usage |
+| clientsLocations | boolean | Load client coordinates |
+| clientsDirections | boolean | Additional client location list |
+| editLocations | boolean | Client coordinate editing allowed |
+
+**Companies & stores**
+
+| Field | Type | Description |
+|-------|------|-------------|
 | useCompanies | boolean | Multi-company operation |
 | useStores | boolean | Multi-warehouse operation |
-| complexDiscounts | boolean | Enable per-client per-product discount system |
-| allowPriceEdit | boolean | Allow manual price editing when adding a product to an order |
-| allowDiscountEdit | boolean | Allow manual discount editing (percent / amount) in the order product picker; effective only when `complexDiscounts: true` |
-| allowDelivery | boolean | Show the delivery flag switch in the order form |
+
+**Location tracking**
+
+| Field | Type | Description |
+|-------|------|-------------|
+| locations | boolean | GPS coordinate recording enabled |
+| lastLocationTime | number | Last received coordinate timestamp (seconds) |
+
+**Fiscal**
+
+Sent only for accounts using a fiscal provider; an empty `fiscalProvider` hides the whole
+group in the app.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| fiscalProvider | string | Fiscal provider id (e.g. `"checkbox"`) |
+| fiscalNumber | string | Fiscal cash register number |
+| fiscalCashier | string | Fiscal cashier login/PIN |
+| fiscalDeviceId | string | Fiscal device id |
+
+> **Note:** the device reads `clientsLocations` (plural). Earlier revisions of this document
+> listed it as `clientLocations`, which the app never read.
 
 ---
 
@@ -552,15 +610,24 @@ Per-client per-product discount rules. Only sent when `complexDiscounts: true` i
 
 **Priority resolution on device** (highest to lowest):
 
+The device builds the product's **ancestor chain** — `[product, parent group, grandparent
+group, …, ""]`, walking up to 10 levels — then ranks every matching rule by *client
+specificity first, ancestor depth second*:
+
 | Priority | client_guid | item_guid | Meaning |
 |----------|------------|-----------|---------|
 | 1 | exact client | exact product | Product-specific discount for this client |
-| 2 | exact client | product group GUID | Group-level discount for this client |
-| 3 | exact client | `""` | Client-wide discount (all products) |
-| 4 | `""` | exact product | Product-wide discount (all clients) |
-| 5 | `""` | product group GUID | Group-wide discount (all clients) |
+| 2 | exact client | parent group | Group-level discount for this client |
+| 3 | exact client | grandparent group (and further up) | Each level up ranks one step lower |
+| 4 | exact client | `""` | Client-wide discount (all products) |
+| 5 | `""` | exact product | Product-wide discount (all clients) |
+| 6 | `""` | parent group | Group-wide discount (all clients) |
+| 7 | `""` | grandparent group (and further up) | Each level up ranks one step lower |
+| 8 | `""` | `""` | Global fallback — applies to every client and every product |
 
-The device selects the **first matching** rule by priority. If no rule matches, no discount is applied (0%).
+The device selects the **best matching** rule by this ranking. If no rule matches, no discount
+is applied (0%). Group nesting is **not** limited to one level: a rule on a top-level group
+applies to products several levels below it, provided no more specific rule exists.
 
 **Examples:**
 
@@ -579,7 +646,10 @@ In this example:
 - Client "client-001" gets 3% off everything else (priority 3)
 - All other clients pay 2% **more** for product "prod-expensive" (positive value = surcharge, priority 4)
 
-**Note:** `item_guid` can reference either a product GUID or a product group GUID (products with `is_group: 1`). The device uses the product's `group_guid` field to match group-level rules.
+**Note:** `item_guid` can reference either a product GUID or a product group GUID (products with
+`is_group: 1`). The device follows `group_guid` recursively to build the ancestor chain, so a rule
+on any ancestor group matches. A rule with both `client_guid: ""` and `item_guid: ""` is a valid
+global default.
 
 ---
 
@@ -590,8 +660,9 @@ Retrieved via `GET /api/v1/pull`. The `data_type` field indicates the document t
 #### Order - `data_type: "order"`
 
 The field list below matches what the app actually serializes (`Order.toMap`).
-Booleans are sent as integers `1`/`0`. Timestamps are numbers in the app's own
-epoch base — the reference 1C module treats `time`/`time_saved` as seconds.
+Header flags are sent as integers `1`/`0`; **line-item flags are JSON booleans** (see the
+items table). Timestamps are numbers in the app's own epoch base — the reference 1C module
+treats `time`/`time_saved` as seconds.
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -603,6 +674,7 @@ epoch base — the reference 1C module treats `time`/`time_saved` as seconds.
 | time | number | Created timestamp |
 | time_saved | number | Last-saved timestamp (used as the document date by the reference impl) |
 | delivery_date | string | Requested delivery date (locale-formatted string) |
+| notes | string | Free-text order comment |
 | company_guid | string | Company identifier (empty unless companies are exchanged) |
 | company | string | Company name |
 | store_guid | string | Store/warehouse identifier (empty unless stores are exchanged) |
@@ -646,8 +718,8 @@ epoch base — the reference 1C module treats `time`/`time_saved` as seconds.
 | price | number | Unit price |
 | sum | number | Line sum |
 | sum_discount | number | Line discount amount |
-| is_demand | number | Demand/backorder flag (1/0) |
-| is_packed | number | Packed flag (1/0) |
+| is_demand | boolean | Demand/backorder flag. **JSON `true`/`false`**, not 1/0 — line-item flags are Kotlin `Boolean`, unlike the order header flags |
+| is_packed | boolean | Packed flag. **JSON `true`/`false`**, not 1/0 |
 
 ---
 
@@ -763,6 +835,8 @@ parent for the ERP.
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 3.8 | 2026-07-27 | Corrected the discount priority table: resolution is a recursive ancestor walk (8 levels incl. a global `""`/`""` rule), not a flat 5-level SQL lookup. Added the missing `notes` field to the order upload table; `watchList` retyped `array` → `string`; documented that line-item `is_demand`/`is_packed` are JSON booleans, not `1`/`0`. |
+| 3.7 | 2026-07-27 | Options table regrouped by function (session, general, prices & discounts, orders, clients, companies & stores, location, fiscal) and completed — documented `userId`, `allowReturn`, `printingEnabled`, `setClientPrice`, `defaultClient`, `allowPaymentType`, `defaultPaymentType`, `debugLogsEnabled` and the fiscal group; corrected `clientLocations` → `clientsLocations`. |
 | 3.6 | 2026-07-27 | Added order `is_delivery` flag (upload) with the `allowDelivery` option, and the `useDeliveryDate` option gating delivery date visibility; `requireDeliveryDate` is now enforced on save (previously accepted but ignored). |
 | 3.5 | 2026-07-24 | Split field-edit gating: added `allowDiscountEdit` option; `allowPriceEdit` now gates the price field only (discount fields gate on `allowDiscountEdit`). |
 | 3.4 | 2026-07-24 | Documented `allowPriceEdit` option (manual price editing in the order product picker). |

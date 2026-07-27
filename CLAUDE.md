@@ -152,7 +152,7 @@ Several classes share one file (not one-file-per-use-case): order create/save/de
 - DocumentRepository<Task> → TaskRepositoryImpl
 
 **UseCaseModule** (`ViewModelComponent`, `@ViewModelScoped`):
-- All order, cash, task use cases
+- Order, cash and task use cases — 20 of the 21. `GenerateOrderPrintUseCase` has **no** provider here; it reaches `OrderViewModel` through its own `@Inject constructor`
 
 **PrintModule** (`SingletonComponent`):
 - BluetoothAdapter (nullable, from BluetoothManager)
@@ -168,7 +168,7 @@ Several classes share one file (not one-file-per-use-case): order create/save/de
 
 ### Database (Room)
 
-**Database:** AppDatabase (version 31)
+**Database:** AppDatabase (version 32)
 
 **Key Entity Categories:**
 - **Documents**: Order, Cash, Task (with isSent, isProcessed flags)
@@ -195,7 +195,7 @@ Most entities use `db_guid` in composite primary keys. Each UserAccount represen
 - **Single PK**: UserAccount (guid only — its guid IS the `db_guid` for other tables)
 
 **Migration Strategy:**
-Manual migrations defined: MIGRATION_13_14 through MIGRATION_30_31. Schema location: `app/schemas/`
+Manual migrations defined: MIGRATION_13_14 through MIGRATION_31_32. Schema location: `app/schemas/`
 
 Key migrations since v20:
 - **20→21**: Added performance indexes on orders, clients, products, order_content tables
@@ -209,6 +209,7 @@ Key migrations since v20:
 - **28→29**: Data-only — normalize every non-`HTTP_service` account to `REST_relay` (WebSocket transport removed)
 - **29→30**: Added `group_name`/`group_sum` to `debts` for debt-list grouping
 - **30→31**: Added `reference` column to `cash` (parent-document presentation text)
+- **31→32**: Added `is_delivery` column to `orders` (delivery flag)
 
 ### Repository Pattern
 
@@ -375,6 +376,19 @@ All data stored locally in Room. Documents created offline marked with `isSent=0
 #### Document-Content Pattern
 Orders use header-lines structure: Order (header) + OrderContent (lines). Cascade delete operations. Totals calculated via DAO aggregations with real-time Flow<DocumentTotals>.
 
+#### Order Header Flags
+Three boolean-ish `Int` columns on `orders`, each gated by its own server option and each disabled once
+`isProcessed > 0`. All are rendered in `OrderPageTitle` and uploaded by `Order.toMap()`:
+
+| Column | Option gate | Upload key | Notes |
+|--------|-------------|------------|-------|
+| `is_return` | `allowReturn` | `is_return` | Also drives the order-list icon, print title, and Checkbox receipt lines |
+| `is_delivery` | `allowDelivery` | `is_delivery` | Added in migration 31→32; 1C creates the delivery request from it |
+| `is_fiscal` | — | `is_fiscal` | Set by the fiscal flow, not user-toggled |
+
+The delivery **date** (`delivery_date`) is separate from the delivery flag: `useDeliveryDate` shows the
+field, `requireDeliveryDate` makes it mandatory (enforced in `ValidateOrderUseCase`).
+
 #### Cash Parent Document
 A cash receipt can be linked to one of the client's debt documents (the document being paid). No dedicated selectable flag exists — **selectability = `is_total=0 AND (has_content=1 OR sum>0)`**: any document the client still owes on, plus explicitly content-flagged docs; prepayment/credit lines (`sum<0`, `has_content=0`) are excluded. (`has_content` alone was insufficient — some bases, e.g. Rich Hills, send real invoices with `has_content=0`.) The picker (`ParentDocumentListFragment` + `ParentDocumentListViewModel`, `/presentation/features/cash/`) reuses the client debt list infra (`ClientDebtsAdapter`, `withGroupHeaders`) and queries `ClientDao.getSelectableClientDebts` (client + rule above + optional company match) via `ClientRepository.getSelectableDebts`.
 
@@ -385,7 +399,8 @@ On selection: `Cash.referenceGuid` ← `debt.docGuid` (the ERP identifier, **upl
 Two discount modes controlled by `UserOptions.complexDiscounts` (default: `false`):
 
 **Simple Mode (complexDiscounts = false):**
-- `Client.discount` value is copied to `Order.discount` when client is selected via `Order.setClient()`
+- `Client.discount` value is copied to `Order.discount` when client is selected via `Order.setClient()`.
+  Note this copy is **unconditional** — it happens in both modes; only the per-line lookup is gated
 - `OrderContent.discount` stays 0 — line sums are `price × quantity`
 - Discount is stored at order header level only
 
@@ -404,25 +419,38 @@ Fields: discount (REAL, percentage; negative = discount, positive = surcharge), 
 Convention: empty string "" = wildcard (any client / any product)
 ```
 
-**Lookup Priority** (resolved in single SQL query via ORDER BY + LIMIT 1):
+**Lookup Priority** — resolved in Kotlin by `DiscountResolver` (`/extensions/DiscountResolver.kt`),
+**not** in SQL. The resolver first builds the product's ancestor chain
+(`[product, parent group, grandparent group, …, ""]`, walking up at most 10 levels as a
+circular-reference guard), fetches every candidate rule in one query, then ranks them by client
+specificity first and ancestor depth second:
 
 | Priority | client_guid | product_guid | Meaning |
 |----------|------------|-------------|---------|
 | 1 (highest) | exact client | exact product | Product-specific for this client |
-| 2 | exact client | product's group guid | Group-level for this client |
-| 3 | exact client | "" (empty) | Client-wide discount |
-| 4 | "" (empty) | exact product | Product-wide for all clients |
-| 5 | "" (empty) | product's group guid | Group-wide for all clients |
-| 6 | — | — | No discount (0.0) |
+| 2 | exact client | parent group | Group-level for this client |
+| 3 | exact client | grandparent group (and up) | One step lower per level |
+| 4 | exact client | "" (empty) | Client-wide discount |
+| 5 | "" (empty) | exact product | Product-wide for all clients |
+| 6 | "" (empty) | parent group | Group-wide for all clients |
+| 7 | "" (empty) | grandparent group (and up) | One step lower per level |
+| 8 (lowest) | "" (empty) | "" (empty) | Global fallback for every client and product |
+| — | — | — | No match → no discount (0.0) |
 
 **Key Implementation Details:**
-- `DiscountDao.getDiscount()` — single SQL query resolves all 5 priority levels
-- `GetProductDiscountUseCase` — wraps DAO call, auto-resolves `groupGuid` via `product.group_guid` when not provided
+- `DiscountDao.getMatchingDiscounts(dbGuid, clientGuid, ancestors)` — returns **all** candidate rules
+  (`client_guid IN (:clientGuid,'')` × `product_guid IN (:ancestors)`); no `ORDER BY`, no `LIMIT`.
+  There is no `getDiscount()` method.
+- `DiscountResolver.pickBest` ranks with `minByOrNull { clientPriority * 10000 + productPriority }`,
+  where `productPriority` is the index in the ancestor chain.
+- `DiscountDao.getProductGroupGuid()` — one lookup per level while building the chain.
+- `GetProductDiscountUseCase` — thin wrapper; `Params` is `(dbGuid, clientGuid, productGuid)` only.
+  It does **not** take a `groupGuid` — the resolver derives the whole hierarchy itself.
 - `OrderContent.discount` stores the **monetary adjustment** (not percentage): `lineSum × discountPercent / 100` (negative = price reduced, positive = price increased)
 - `OrderContent.sum` = `calculateLineSum(price, quantity) + discount` (adding negative discount reduces the sum)
 - `DocumentTotals.discount` = SUM of all `OrderContent.discount` values
 - `Order.discountValue` stores the total discount amount across all lines
-- Product groups identified by `Product.isGroup = 1`, linked via `Product.groupGuid` (single-level hierarchy only)
+- Product groups identified by `Product.isGroup = 1`, linked via `Product.groupGuid`. The hierarchy is walked **recursively** (up to 10 levels) — a rule on a top-level group reaches products nested well below it
 
 **Field-edit gating (two independent server flags):**
 - `UserOptions.allowPriceEdit` — gates the price field (`editPrice`) in `PickerFragment`.
@@ -447,6 +475,58 @@ Checkbox PRRO system integration for Ukrainian fiscal compliance. Order marked w
 
 #### User Options System
 Server-controlled feature flags in UserAccount.options JSON. Parsed to UserOptions data class. Controls UI visibility and features: locations tracking, image loading, company/store selection, fiscal provider, complex discounts, etc.
+
+Adding an option requires four edits, all mechanical: the field in `UserOptions`, a `json.put` in
+`UserOptions.toJson()`, an `optionsMap.getBoolean/getString` in `UserOptionsBuilder`, and an
+`addCheckBox`/`addText` row in `OptionsFragment` (display-only — the screen never writes). Then document
+it in `docs/API_DATA_MANAGEMENT.md` (Options table, grouped by function) and, if the reference 1C module
+should send it, in `example-1C/AV_Common.bsl`.
+
+**An option that is parsed but never read is invisible dead weight** — `requireDeliveryDate` sat that way
+for a long time. Grep the new field name after wiring it and confirm there is a consumer.
+
+#### Local Application Settings
+Device-local preferences live in `SharedPreferences`, defined in `res/xml/pref_general.xml` and shown by
+`ApplicationSettingsFragment`. They are **not** synced and are independent of `UserOptions`.
+
+The plumbing is: key in `pref_general.xml` → read once in `SharedViewModel`'s init block into
+`SharedParameters` → consumed by fragments via `sharedParamsFlow` / `sharedParams`. Live edits also need a
+branch in `ApplicationSettingsFragment.onSharedPreferenceChanged`, otherwise the change only takes effect
+on next launch.
+
+Current keys and their consumers:
+
+| Key | Consumer |
+|-----|----------|
+| `show_rests_only` | `SharedParameters.restsOnly` → product list filter |
+| `sort_by_name` | `SharedParameters.sortByName` → product list ordering |
+| `highlight_goods_in_order` | `SharedParameters.highlightOrderedItems` → `ProductListAdapter` accent for ordered products and their groups |
+| `item_editor_short_screen` | `SharedParameters.briefItemEditor` → `PickerFragment` hides price list + stock/package rows |
+| `default_item_quantity` | `SharedParameters.defaultQuantity` → `PickerFragment` prefills quantity for products not yet in the document |
+| `ignore_sequential_barcodes` | `SharedParameters.ignoreBarcodeReads` → barcode handling in `OrderViewModel` |
+| `debug_logs_force_enabled` | `DebugLogToggle` (`Constants.PREF_DEBUG_LOGS_FORCE_ENABLED`) |
+| `websocket_idle_interval_minutes` | `RelayRestSyncWorker` reschedule (legacy name) |
+
+Keys **not** in any `PreferenceScreen` — driven by custom UI and read directly, not via
+`SharedParameters`:
+
+- Bluetooth printer: `printer_address`, `bluetooth_print_enabled`, `auto_print`, `print_area_width`,
+  `use_in_fiscal_service` (`PrinterViewModel`)
+- Webhook printer: `webhook_print_enabled|url|method|use_auth|username|password` (`WebhookPrintService`)
+- Relay cleanup checkpoint: `pending_cleanup_timestamp`, `pending_cleanup_account` (`RelaySyncClient`)
+- Scanner: a **separate** prefs file `scanner_settings` holding `keystroke_timeout`,
+  `min_barcode_length`, `terminator_key`, `prefix_to_strip`, `suffix_to_strip` (`ScannerSettings`)
+
+**Caution:** preferences in this area have repeatedly been defined in XML with no Kotlin reader —
+purely decorative switches. `use_returns_switch` and `use_package_mark` were removed for that reason
+(their equivalents are the `allowReturn` / `usePackageMark` server options). When touching this file,
+verify each key is actually read.
+
+There are exactly **two** preference XML resources left: `pref_general.xml`
+(`ApplicationSettingsFragment`) and `preference.xml` (`SettingsFragment`, the settings menu).
+A third, `pref_options.xml`, was deleted — nothing ever inflated it, because `OptionsFragment` builds
+its screen programmatically from `UserOptions`. Do not recreate it: server options belong in
+`UserOptions`, not in a `PreferenceScreen`.
 
 #### SharedViewModel Pattern
 Cross-fragment state sharing for document GUID selections, barcode scans, progress messages. Provides image loading via ImageLoadingManager, file operations via FilesRepository, and action callbacks for client/product selection.
@@ -528,9 +608,9 @@ Two independent printing mechanisms in `/infrastructure/printer/`:
 │
 ├── /data/                               # Data Layer
 │   ├── /local/
-│   │   ├── /database/                   # AppDatabase (v31)
+│   │   ├── /database/                   # AppDatabase (v32)
 │   │   ├── /dao/                        # Room DAOs (15 DAOs)
-│   │   └── /entity/                     # Room entities (22 entities)
+│   │   └── /entity/                     # Room entities (21 entities)
 │   ├── /remote/
 │   │   ├── /api/                        # HttpClientApi (1C), RelayApi, DebugLogApi
 │   │   ├── /dto/                        # Network DTOs (UserAccountDto, Relay*, DebugLog*, etc.)
@@ -635,7 +715,7 @@ Two independent printing mechanisms in `/infrastructure/printer/`:
 11. Create ViewModel (extend DocumentViewModel<T>) and Fragment in `/presentation/features/{type}/`
 
 ### When Modifying Database Schema
-1. Increment AppDatabase version (currently 31)
+1. Increment AppDatabase version (currently 32)
 2. Create MIGRATION_X_Y in AppDatabase
 3. Test migration on existing data
 4. Update schema export in `app/schemas/`
@@ -699,7 +779,7 @@ Demo mode available for evaluation:
 
 **Sync Formats:** `SYNC_FORMAT_HTTP="HTTP_service"` (direct 1C, manual), `SYNC_FORMAT_RELAY_REST="REST_relay"` (relay, automatic). Legacy/retained: `SYNC_FORMAT_FTP="FTP_server"`, `SYNC_FORMAT_WEB="Web_service"`, `SYNC_FORMAT_WEBSOCKET="WebSocket_relay"` (transport removed; migrated to `REST_relay`).
 
-**Relay sync worker intervals:** default=15min, min=5min, max=60min (`WEBSOCKET_IDLE_INTERVAL_*`, legacy names).
+**Relay sync worker intervals:** `WEBSOCKET_IDLE_INTERVAL_DEFAULT` = 15 min (legacy name) is the only such constant — there are no `_MIN`/`_MAX`. The selectable values live in the `pref_websocket_interval_values` string array.
 
 **Sync Data Types:** `DATA_DISCOUNT="discount"`, `DATA_GOODS_ITEM="item"`, `DATA_PRICE="price"`, `DATA_COMPETITOR_PRICE="competitor_price"`, `DATA_CLIENT="client"`, `DATA_COMPANY="company"`, `DATA_STORE="store"`, `DATA_REST="rest"`, `DATA_PAYMENT_TYPE="payment_type"`, `DATA_IMAGE="image"`, `DATA_CLIENT_IMAGE="client_image"`, `DATA_DEBT="debt"`, `DATA_DEBT_DOCUMENT="debt_document"`, `DATA_CLIENT_LOCATION="client_location"`, `DATA_CLIENT_DIRECTION="client_direction"`, `DATA_CLIENT_GOODS="client_goods_item"`, `DATA_LOCATION="location"`, `DATA_OPTIONS="options"`
 
@@ -712,6 +792,8 @@ Demo mode available for evaluation:
 - **Constants**: `/utility/Constants.java` (Java file, not Kotlin)
 - **Extensions**: `/extensions/` package
 - **Navigation graph**: `/res/navigation/navigation.xml`
+- **Server options**: `/presentation/features/settings/UserOptions.kt` + `UserOptionsBuilder.kt`
+- **Local app settings**: `/res/xml/pref_general.xml` + `ApplicationSettingsFragment.kt`
 - **Version config**: `app/version.properties`
 - **Database migrations**: `/data/local/database/AppDatabase.kt` (MIGRATION_X_Y)
 - **ProGuard rules**: `app/proguard-rules.pro`

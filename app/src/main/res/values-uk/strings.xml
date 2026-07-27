@@ -212,15 +212,8 @@
     <string name="title_request_location">Поточне розташування</string>
     <string name="message_request_location">Отримати данні про поточне розташування від сервісу геолокації</string>
     <string name="pref_options">Опції</string>
-    <string name="pref_category_access">Дозволи та обмеження</string>
     <string name="pref_title_allow_price">Вибір типу цін</string>
-    <string name="pref_title_allow_cash">Введення касових документів</string>
     <string name="pref_title_delivery_date">Дата доставки</string>
-    <string name="pref_summary_delivery_date">Обов\'язкове вказання дати доставки при заповнені документа</string>
-    <string name="pref_category_other">Інше</string>
-    <string name="currency_default_value">грн</string>
-    <string name="attr_currency">Валюта</string>
-    <string name="pref_category_system">Системні параметри</string>
     <string name="pref_title_location_service">Служби геолокації</string>
     <string name="pref_title_clients_locations">Координати клієнтів</string>
     <string name="title_clients_map">Клієнти на мапі</string>

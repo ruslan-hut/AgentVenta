@@ -258,15 +258,8 @@
     <string name="title_request_location">Request location</string>
     <string name="message_request_location">Obtain current location from GPS service</string>
     <string name="pref_options">Options</string>
-    <string name="pref_category_access">Access rights</string>
     <string name="pref_title_allow_price">Allow price type choose</string>
-    <string name="pref_title_allow_cash">Allow create cash documents</string>
     <string name="pref_title_delivery_date">Require delivery date</string>
-    <string name="pref_summary_delivery_date">Not allow to save document without date of delivery</string>
-    <string name="pref_category_other">Other</string>
-    <string name="currency_default_value">$</string>
-    <string name="attr_currency">Currency</string>
-    <string name="pref_category_system">System settings</string>
     <string name="pref_title_location_service">Location service</string>
     <string name="pref_title_clients_locations">Edit clients locations</string>
     <string name="title_clients_map">Clients on map</string>

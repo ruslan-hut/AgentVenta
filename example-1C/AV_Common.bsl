@@ -1362,6 +1362,8 @@ Procedure UserOptions(Params)
 	Opt.Insert("setClientPrice",		True);
 	// система скидок - простая (скидка клиента), сложная (скидка в разрезе клиентов и товаров)
 	Opt.Insert("complexDiscounts",		True);
+	// ручное редактирование скидки; действует только при complexDiscounts = True
+	Opt.Insert("allowDiscountEdit",		False);
 	// выгрузка в режиме "только изменения"
 	Opt.Insert("differentialUpdates",	False);
 	// клиент по умолчанию
@@ -1373,8 +1375,11 @@ Procedure UserOptions(Params)
 	Opt.Insert("useStores", 			False);
 
 	// --- дополнительные распознаваемые приложением опции (п.20) ---
-	// требовать дату доставки в заказе
+	// дата доставки: показывать поле в заказе / требовать заполнение
+	Opt.Insert("useDeliveryDate",		False);
 	Opt.Insert("requireDeliveryDate",	False);
+	// признак доставки в заказе (выгружается в is_delivery)
+	Opt.Insert("allowDelivery",			False);
 	// матрицы клиентов: маршруты и товары (данные пока не выгружаются)
 	Opt.Insert("clientsDirections",		False);
 	Opt.Insert("clientsProducts",		False);

@@ -210,15 +210,8 @@
     <string name="title_request_location">Определить положение</string>
     <string name="message_request_location">Получить данные о текущем местоположении от службы геолокации</string>
     <string name="pref_options">Опции</string>
-    <string name="pref_category_access">Разрешения и ограничения</string>
     <string name="pref_title_allow_price">Выбор типа цен</string>
-    <string name="pref_title_allow_cash">Ввод кассовых документов</string>
     <string name="pref_title_delivery_date">Дата доставки</string>
-    <string name="pref_summary_delivery_date">Требовать указание даты доставки при заполнении документа</string>
-    <string name="pref_category_other">Прочее</string>
-    <string name="currency_default_value">грн</string>
-    <string name="attr_currency">Валюта</string>
-    <string name="pref_category_system">Системные параметры</string>
     <string name="pref_title_location_service">Службы местоположения</string>
     <string name="pref_title_clients_locations">Координаты клиентов</string>
     <string name="title_clients_map">Клиенты на карте</string>

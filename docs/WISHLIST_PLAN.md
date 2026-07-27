@@ -83,22 +83,27 @@ on ack → `is_modified=0`. App-generated GUID stays authoritative (same as orde
 
 ---
 
-## Feature 3 — "Create delivery request" checkbox on order
+## Feature 3 — "Create delivery request" checkbox on order — ✅ DONE (app side)
 
-**Option key:** `useDeliveryRequests` (default `false`)
+**Option key as shipped:** `allowDelivery` (default `false`) — **not** the `useDeliveryRequests`
+originally proposed below. Named for symmetry with the existing `allowReturn`, which gates the
+neighbouring switch by exactly the same mechanism. Confirm with the 1C author before wiring the
+server side (see open question 5).
 
-The cheapest feature: all real logic (creating the delivery request document in 1C with requisites from
-the counterparty's main subdivision, status "відправляємо") lives in 1C. The app only carries a flag.
+**DB (migration):** `orders`: `is_delivery INTEGER NOT NULL DEFAULT 0` — shipped as MIGRATION_31_32
+(DB version 32).
 
-**DB (migration):** `orders`: add `is_delivery INTEGER NOT NULL DEFAULT 0`.
+**App changes — all done:**
+- `Order.isDelivery` entity field + `is_delivery` in `Order.toMap()`.
+- Switch in the order header (`OrderPageTitle`) next to the return flag, visible only when
+  `options.allowDelivery`, disabled once the document is processed.
+- Order list row flag: **not implemented** (was marked optional).
 
-**App changes:**
-- `Order` entity field + include `is_delivery` in `Order.toMap()`.
-- Checkbox in `OrderFragment` next to fiscal/return flags, visible only when `options.useDeliveryRequests`;
-  read-only after send (same as other order fields).
-- Show the flag in order list row (optional, nice-to-have).
+**Also shipped alongside:** `useDeliveryDate` (shows the delivery date field) and enforcement of the
+pre-existing `requireDeliveryDate` (which had been parsed but never validated).
 
-**1C side:** read `is_delivery` from the order payload, auto-create the delivery request.
+**1C side:** still to do — read `is_delivery` from the order payload and auto-create the delivery
+request. `example-1C/AV_Common.bsl` declares the option but does not yet act on the flag at import.
 
 **Size:** S.
 
@@ -177,7 +182,7 @@ debt screens filter `is_total=0` per client. No schema change, no upload, no new
 
 | Step | Feature | Why this order |
 |------|---------|----------------|
-| 1 | #3 Delivery request checkbox | Smallest, unblocks 1C-side work early |
+| 1 | ~~#3 Delivery request checkbox~~ ✅ done (app side) | Smallest, unblocks 1C-side work early |
 | 2 | #6 Settlements report | Data already there, pure UI, quick client-visible win |
 | 3 | #5 Cash audit + option gating + relay ack fix | Small; ack fix also benefits orders |
 | 4 | #1 New clients (+ catalog-edit upload framework) | Framework is built here |
@@ -190,4 +195,6 @@ debt screens filter `is_total=0` per client. No schema change, no upload, no new
 2. **#5**: "надходження в касу" вже створюється і передається з додатку (документ Cash). Що саме не працює / чого бракує — обробка на стороні 1С?
 3. **#1**: які реквізити обовʼязкові для нового контрагента в 1С? Чи достатньо GUID, згенерованого додатком? Потрібно тільки створення нових чи також редагування існуючих?
 4. **#2**: чи потрібне видалення знижок з додатку, чи тільки створення/зміна? Хто "переможе" при конфлікті (локальна зміна vs дані з 1С)?
-5. Назви ключів опцій: `editClients`, `editDiscounts`, `useDeliveryRequests`, `editProductImages`, `useCash`, `debtReport` — узгодити з боку сервера/1С.
+5. Назви ключів опцій: `editClients`, `editDiscounts`, `editProductImages`, `useCash`, `debtReport` — узгодити з боку сервера/1С.
+   Прапорець доставки вже реалізовано в додатку під ключем **`allowDelivery`** (замість запропонованого
+   `useDeliveryRequests`) — підтвердити цю назву.
