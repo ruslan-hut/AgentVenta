@@ -137,8 +137,6 @@
     <string name="pref_desc_use_discounts">Show in documents and calculate client\'s discount</string>
     <string name="pref_title_payment_type_switch">Payment type switch</string>
     <string name="pref_desc_payment_type_switch">Use payment type switch in documents to mark cash payments</string>
-    <string name="pref_title_returns">Use return switch</string>
-    <string name="pref_desc_returns">Use switch to mark purchase returns</string>
     <string name="pref_title_package_mark">Package mark</string>
     <string name="pref_desc_package_mark">Enable packaged goods mark</string>
     <string name="continue_edit">Continue</string>

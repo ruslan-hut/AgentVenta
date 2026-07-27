@@ -90,8 +90,6 @@
     <string name="pref_title_use_discounts">Использовать скидки</string>
     <string name="pref_title_payment_type_switch">Признак наличной оплаты</string>
     <string name="pref_desc_payment_type_switch">Использовать в документах признак оплаты наличными</string>
-    <string name="pref_desc_returns">Показывать отметку операции возврата товара</string>
-    <string name="pref_title_returns">Признак возврата</string>
     <string name="pref_title_package_mark">Наличие упаковки</string>
     <string name="pref_desc_package_mark">Отметка товара в упаковке</string>
     <string name="continue_edit">Продолжить</string>
