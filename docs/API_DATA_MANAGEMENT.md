@@ -566,7 +566,7 @@ serves them to devices.
 
 - **Auth:** `Authorization: Bearer {license_api_key}` (same as other 1C endpoints).
 - **Body:** raw image bytes. `Content-Type` must be `image/jpeg`, `image/png` or
-  `image/webp` (otherwise 415). Max size 2 MB (otherwise 413).
+  `image/webp` (otherwise 415). Max size 10 MB (otherwise 413).
 - **`X-Image-Time`** header (optional): image version in ms; changes the `?v=` in
   the returned URL so devices re-fetch when the image changes.
 - Uploading the same `image_guid` again overwrites it (new version). A separate,
@@ -579,7 +579,39 @@ serves them to devices.
 
 Devices download the image by that URL with their own device auth
 (`Authorization: Bearer {app_key}:{device_uuid}`); the relay keeps images with a
-TTL and refreshes it on upload/access.
+TTL and refreshes it on upload/access. An integrator that caches "already
+uploaded" URLs on the 1C side must expire that cache faster than the relay TTL
+and re-upload the bytes — otherwise an image dropped by the relay is never
+restored and devices keep receiving a dead URL (see `UploadedImageTrustDays` in
+the reference module).
+
+##### Image check — `POST /api/v1/images/check`
+
+Asks the relay which images it actually holds, so the accounting system can
+repair its own state instead of trusting a local "already uploaded" cache.
+
+- **Auth:** `Authorization: Bearer {license_api_key}`.
+- **Body:** `{"image_guids": ["...", "..."]}` — at most 1000 guids per request;
+  walk the catalog in batches.
+- **Response:** standard envelope; `data` holds:
+  ```json
+  {
+    "checked": 2,
+    "present": [{ "image_guid": "...", "image_time": 1700000000000, "size": 51234, "expires_at": "2026-10-06T09:00:00Z" }],
+    "missing": ["..."]
+  }
+  ```
+- Everything in `missing` has to be uploaded again via PUT. An image in
+  `present` whose `image_time` differs from the file version in the accounting
+  system is a stale copy and should also be re-uploaded.
+- Images are license-scoped: a guid stored under another license is reported
+  missing, never leaked.
+- A malformed guid fails the whole batch with 400 — that is a serialization bug
+  on the caller side, not a missing image.
+
+The reference module implements this walk in `AV_Common.ImagesRefresh`: check in
+batches, re-upload what is gone, then push the affected `image` records to the
+devices without `push/complete` (upsert only, no deletions).
 
 ---
 

@@ -638,7 +638,8 @@ EndFunction // GetProductData()
 //  - urlSitniksCRM, если заполнен (готовая публичная ссылка из CRM);
 //  - иначе двоичные данные загружаются на relay-сервер (PUT images/{guid}),
 //    используется URL из ответа; неизмененные файлы повторно не заливаются —
-//    версия отслеживается в регистре сведений AV_UploadedImages.
+//    версия отслеживается в регистре сведений AV_UploadedImages, но запись
+//    считается действительной ограниченное время (UploadedImageTrustDays).
 // Контракт с бекендом — см. tasks/images-via-relay-plan.md.
 // Ровно одна картинка товара помечается default=1 — только ее показывает
 // приложение; приоритет: ФайлКартинкиСайт (ее показывает форма номенклатуры),
@@ -684,19 +685,8 @@ Function GetImageData(Params, Next)
 	|	DefaultOrder,
 	|	Created";
 
-	// сравнение строк в запросе регистрозависимое — перечисляем оба варианта
-	Extensions = New Array;
-	Extensions.Add("jpg");
-	Extensions.Add("JPG");
-	Extensions.Add("jpeg");
-	Extensions.Add("JPEG");
-	Extensions.Add("png");
-	Extensions.Add("PNG");
-	Extensions.Add("webp");
-	Extensions.Add("WEBP");
-
 	Query.SetParameter("Filter", 		Filter);
-	Query.SetParameter("Extensions", 	Extensions);
+	Query.SetParameter("Extensions", 	ImageExtensions());
 
 	Sel = Query.Execute().Select();
 
@@ -760,14 +750,53 @@ Function GetImageData(Params, Next)
 
 EndFunction // GetImageData()
 
-// Возвращает URL картинки, ранее загруженной на relay-сервер,
-// если сохраненная версия не старее текущей; иначе Неопределено.
+// Расширения файлов, которые считаются картинками товара.
+// Сравнение строк в запросе регистрозависимое, поэтому перечисляем варианты
+// написания; список должен соответствовать типам, которые принимает
+// relay-сервер (jpeg/png/webp, см. UploadImage).
+Function ImageExtensions()
+
+	Extensions = New Array;
+
+	Extensions.Add("jpg");
+	Extensions.Add("JPG");
+	Extensions.Add("Jpg");
+	Extensions.Add("jpeg");
+	Extensions.Add("JPEG");
+	Extensions.Add("Jpeg");
+	Extensions.Add("png");
+	Extensions.Add("PNG");
+	Extensions.Add("Png");
+	Extensions.Add("webp");
+	Extensions.Add("WEBP");
+	Extensions.Add("Webp");
+
+	Return Extensions;
+
+EndFunction // ImageExtensions()
+
+// Срок доверия записи о загруженной картинке, дней.
+// Должен быть заметно меньше retention на relay-сервере (image_ttl_days = 90,
+// окно продлевается при каждом скачивании устройством): по истечении срока
+// байты перезаливаются, даже если файл в 1С не менялся. Без этого исчезнувшая
+// на сервере картинка (истек TTL, пересоздание базы relay, смена лицензии)
+// никогда не восстановится — 1С вечно отдает устройству мертвый URL.
+Function UploadedImageTrustDays()
+
+	Return 60;
+
+EndFunction // UploadedImageTrustDays()
+
+// Возвращает URL картинки, ранее загруженной на relay-сервер, если сохраненная
+// версия не старее текущей и запись не просрочена; иначе Неопределено
+// (картинка будет залита заново).
 Function UploadedImageURL(FileRef, Modified)
 
 	Query = New Query;
 	Query.Text =
 	"SELECT
 	|	Uploaded.VersionDate AS VersionDate,
+	|	Uploaded.UploadDate AS UploadDate,
 	|	Uploaded.URL AS URL
 	|FROM
 	|	InformationRegister.AV_UploadedImages AS Uploaded
@@ -778,10 +807,17 @@ Function UploadedImageURL(FileRef, Modified)
 
 	Sel = Query.Execute().Select();
 
+	TrustUntil = CurrentDate() - UploadedImageTrustDays() * 86400;
+
 	While Sel.Next() Do
 
-		If Sel.VersionDate >= Modified AND NOT IsBlankString(Sel.URL) Then
+		If Sel.VersionDate >= Modified
+			AND ValueIsFilled(Sel.UploadDate)
+			AND Sel.UploadDate >= TrustUntil
+			AND NOT IsBlankString(Sel.URL) Then
+
 			Return Sel.URL;
+
 		EndIf;
 
 	EndDo;
@@ -801,6 +837,31 @@ Procedure SaveUploadedImage(FileRef, Modified, Url)
 	Rec.Write(True);
 
 EndProcedure // SaveUploadedImage()
+
+// Возвращает сохраненный URL картинки независимо от сроков и версии
+// (для сверки с сервером, см. ImagesRefresh); пустая строка — записи нет.
+Function StoredImageURL(FileRef)
+
+	Query = New Query;
+	Query.Text =
+	"SELECT
+	|	Uploaded.URL AS URL
+	|FROM
+	|	InformationRegister.AV_UploadedImages AS Uploaded
+	|WHERE
+	|	Uploaded.File = &File";
+
+	Query.SetParameter("File", FileRef);
+
+	Sel = Query.Execute().Select();
+
+	While Sel.Next() Do
+		Return TrimAll(Sel.URL);
+	EndDo;
+
+	Return "";
+
+EndFunction // StoredImageURL()
 
 Function GetClientPage(Params, Next)
 
@@ -926,6 +987,12 @@ EndFunction // ClientBalances()
 // разрез по организации здесь всегда, независимо от UseCompanies(): организация
 // используется только как правило группировки и подытог, а не как фильтр обмена.
 // Знак: плюс — долг клиента, минус — оплата/аванс.
+//
+// Организация берется из договора, а не из одноименного измерения регистра:
+// в этой базе измерение Организация заполнено одним техническим значением для
+// всех движений, а реальное юрлицо хранится в Договор.Организация (проверено на
+// регистре — измерение дает "Головний склад" по всем строкам, договор дает
+// разные организации). Разные договоры одного юрлица объединяются в одну группу.
 // Возвращает ТаблицуЗначений с колонками Client, Company, Sum.
 Function ClientGroupBalances(Clients)
 
@@ -933,7 +1000,7 @@ Function ClientGroupBalances(Clients)
 	Query.Text =
 	"SELECT ALLOWED
 	|	Balances.Контрагент AS Client,
-	|	Balances.Организация AS Company,
+	|	Balances.Договор.Организация AS Company,
 	|	SUM(CASE
 	|			WHEN Balances.ТипРасчетов = VALUE(Enum.ТипыРасчетов.Долг)
 	|				THEN Balances.СуммаОстаток
@@ -944,7 +1011,7 @@ Function ClientGroupBalances(Clients)
 	|
 	|GROUP BY
 	|	Balances.Контрагент,
-	|	Balances.Организация";
+	|	Balances.Договор.Организация";
 
 	Query.SetParameter("Clients", Clients);
 
@@ -1094,7 +1161,8 @@ EndFunction // GetDiscountData()
 //
 // Группировка (group_name / group_sum) — это ТОЛЬКО отображение и к фильтру
 // company_guid отношения не имеет. Детальные строки группируются по организации
-// документа независимо от UseCompanies(): group_name — название организации,
+// договора (Договор.Организация, см. ClientGroupBalances — измерение регистра
+// Организация здесь непригодно) независимо от UseCompanies(): group_name — название организации,
 // group_sum — баланс пары (клиент, организация) из регистра остатков (не оборот
 // за N дней, а полный остаток). Приложение рисует заголовок над каждой группой и
 // показывает group_sum как есть, само ничего не суммирует. Итоговая строка
@@ -1182,8 +1250,8 @@ Function GetDebtData(Params, Next)
 	|			THEN Turnovers.Организация
 	|		ELSE VALUE(Catalog.Организации.EmptyRef)
 	|	END AS Company,
-	|	Turnovers.Организация AS GroupCompany,
-	|	Turnovers.Организация.Description AS GroupName,
+	|	Turnovers.Договор.Организация AS GroupCompany,
+	|	Turnovers.Договор.Организация.Description AS GroupName,
 	|	Turnovers.Recorder AS Doc,
 	|	Turnovers.Recorder.Date AS DocDate,
 	|	SUM(CASE
@@ -1201,8 +1269,8 @@ Function GetDebtData(Params, Next)
 	|			THEN Turnovers.Организация
 	|		ELSE VALUE(Catalog.Организации.EmptyRef)
 	|	END,
-	|	Turnovers.Организация,
-	|	Turnovers.Организация.Description,
+	|	Turnovers.Договор.Организация,
+	|	Turnovers.Договор.Организация.Description,
 	|	Turnovers.Recorder,
 	|	Turnovers.Recorder.Date
 	|
@@ -1357,13 +1425,13 @@ Procedure UserOptions(Params)
 	Opt.Insert("defaultPaymentType",	"");
 	// работа с ценами
 	Opt.Insert("allowPriceTypeChoose",	False);
-	Opt.Insert("allowPriceEdit",		True);
+	Opt.Insert("allowPriceEdit",		False);
 	Opt.Insert("showClientPriceOnly",	True);
 	Opt.Insert("setClientPrice",		True);
 	// система скидок - простая (скидка клиента), сложная (скидка в разрезе клиентов и товаров)
 	Opt.Insert("complexDiscounts",		True);
 	// ручное редактирование скидки; действует только при complexDiscounts = True
-	Opt.Insert("allowDiscountEdit",		False);
+	Opt.Insert("allowDiscountEdit",		True);
 	// выгрузка в режиме "только изменения"
 	Opt.Insert("differentialUpdates",	False);
 	// клиент по умолчанию
@@ -1379,7 +1447,7 @@ Procedure UserOptions(Params)
 	Opt.Insert("useDeliveryDate",		False);
 	Opt.Insert("requireDeliveryDate",	False);
 	// признак доставки в заказе (выгружается в is_delivery)
-	Opt.Insert("allowDelivery",			False);
+	Opt.Insert("allowDelivery",			True);
 	// матрицы клиентов: маршруты и товары (данные пока не выгружаются)
 	Opt.Insert("clientsDirections",		False);
 	Opt.Insert("clientsProducts",		False);
@@ -1808,6 +1876,326 @@ EndProcedure
 
 #EndRegion
 
+#Region ImagesRefresh
+
+// Размер пачки для сверки картинок с сервером. Лимит бекенда — 1000 guid
+// в одном запросе (POST images/check).
+Function ImagesCheckBatchSize()
+
+	Return 500;
+
+EndFunction // ImagesCheckBatchSize()
+
+// Актуализация картинок товаров для настройки Settings (CatalogRef.AV_Settings).
+//
+// Обычный обмен отправляет картинку один раз и больше к ней не возвращается,
+// поэтому любая потеря (истек TTL на сервере, файл не залился из-за размера или
+// обрыва связи, пересоздание базы relay) остается навсегда. Эта процедура —
+// ручное восстановление:
+//   1. сверяет с сервером (POST images/check), какие файлы там реально лежат;
+//   2. перезаливает отсутствующие и те, у которых версия на сервере не совпадает
+//      с версией файла в 1С;
+//   3. допосылает строки image по затронутым товарам на активные устройства —
+//      обычным push без push/complete, поэтому устройство только дописывает
+//      записи и ничего не удаляет.
+//
+// Рассчитана на запуск в фоновом задании (кнопка в форме AV_Settings): по 4 тыс.
+// товаров это тысячи HTTP-запросов. Итог пишется в журнал регистрации (событие
+// AgentVenta), Report заполняется для вызова в текущем сеансе.
+Procedure ImagesRefresh(Settings, Report = Undefined) Export
+
+	Report = New Structure;
+	Report.Insert("Files", 		0);	// файлов проверено
+	Report.Insert("Present", 	0);	// подтверждено сервером
+	Report.Insert("Missing", 	0);	// отсутствует на сервере
+	Report.Insert("Uploaded", 	0);	// залито заново
+	Report.Insert("Failed", 	0);	// не удалось залить (пропущено)
+	Report.Insert("Products", 	0);	// товаров, по которым переотправлены строки
+	Report.Insert("Err", 		Undefined);
+
+	If NOT ValueIsFilled(Settings) Then
+		Report.Err = "Images refresh: settings are not specified";
+		Return;
+	EndIf;
+
+	// не пересекаемся с фоновым заданием обмена: конкурирующие push
+	// по одному устройству нарушают порядок сообщений на сервере
+	If ExchangeJobActive() Then
+		Report.Err = "Images refresh: exchange job is running";
+		WriteLogEvent("AgentVenta", EventLogLevel.Warning, , Settings, Report.Err);
+		Return;
+	EndIf;
+
+	Params = New Structure;
+	Params.Insert("Token", 		Settings.Token);
+	Params.Insert("Server",		Settings.Server);
+	Params.Insert("Debug",		Settings.Debug);
+	Params.Insert("DebugPath",	Settings.DebugPath);
+	Params.Insert("Conn",		Undefined);
+	Params.Insert("Err",		Undefined);
+	Params.Insert("Response",	Undefined);
+
+	// Картинки с готовой ссылкой из Sitniks CRM на relay не заливаются —
+	// сверять их там нечего (см. GetImageData).
+	Query = New Query;
+	Query.Text =
+	"SELECT ALLOWED
+	|	Files.Ref AS Ref,
+	|	Files.ВладелецФайла AS Owner,
+	|	Files.Расширение AS Extension,
+	|	Files.ДатаМодификацииУниверсальная AS Modified,
+	|	Files.ДатаСоздания AS Created
+	|FROM
+	|	Catalog.НоменклатураПрисоединенныеФайлы AS Files
+	|WHERE
+	|	NOT Files.DeletionMark
+	|	AND Files.urlSitniksCRM = """"
+	|	AND Files.Расширение IN (&Extensions)
+	|	AND NOT Files.ВладелецФайла.DeletionMark
+	|	AND NOT Files.ВладелецФайла.НеВыгружатьНоменклатуру
+	|	AND NOT Files.ВладелецФайла IN HIERARCHY
+	|				(SELECT
+	|					Catalog.Номенклатура.Ref
+	|				FROM
+	|					Catalog.Номенклатура
+	|				WHERE
+	|					Catalog.Номенклатура.IsFolder
+	|					AND Catalog.Номенклатура.НеВыгружатьНоменклатуру)
+	|
+	|ORDER BY
+	|	Owner";
+
+	Query.SetParameter("Extensions", ImageExtensions());
+
+	Sel = Query.Execute().Select();
+
+	// товары, по которым картинки перезалиты и требуют переотправки на устройства
+	Owners = New Map;
+
+	Guids = New Array;
+	Rows  = New Map;
+
+	While Sel.Next() Do
+
+		Modified 	= ?(ValueIsFilled(Sel.Modified), Sel.Modified, Sel.Created);
+		VersionMs 	= ?(ValueIsFilled(Modified), (Modified - Date(1970, 1, 1)) * 1000, 0);
+		Guid 		= String(Sel.Ref.UUID());
+
+		Row = New Structure;
+		Row.Insert("Ref", 		Sel.Ref);
+		Row.Insert("Owner", 	Sel.Owner);
+		Row.Insert("Extension", Sel.Extension);
+		Row.Insert("Modified", 	Modified);
+		Row.Insert("VersionMs", VersionMs);
+
+		Guids.Add(Guid);
+		Rows.Insert(Guid, Row);
+
+		Report.Files = Report.Files + 1;
+
+		If Guids.Count() >= ImagesCheckBatchSize() Then
+
+			ImagesRefreshBatch(Params, Guids, Rows, Owners, Report);
+
+			If Params.Err <> Undefined Then
+				Report.Err = Params.Err;
+				WriteLogEvent("AgentVenta", EventLogLevel.Error, , Settings,
+					StrTemplate("IMAGES_REFRESH failed: %1", Params.Err));
+				Return;
+			EndIf;
+
+			Guids = New Array;
+			Rows  = New Map;
+
+		EndIf;
+
+	EndDo;
+
+	If Guids.Count() > 0 Then
+
+		ImagesRefreshBatch(Params, Guids, Rows, Owners, Report);
+
+		If Params.Err <> Undefined Then
+			Report.Err = Params.Err;
+			WriteLogEvent("AgentVenta", EventLogLevel.Error, , Settings,
+				StrTemplate("IMAGES_REFRESH failed: %1", Params.Err));
+			Return;
+		EndIf;
+
+	EndIf;
+
+	If Owners.Count() > 0 Then
+
+		Products = New Array;
+
+		For Each KeyValue In Owners Do
+			Products.Add(KeyValue.Key);
+		EndDo;
+
+		Report.Products = Products.Count();
+
+		ImagesRefreshPush(Params, Settings, Products);
+
+		If Params.Err <> Undefined Then
+			Report.Err = Params.Err;
+		EndIf;
+
+	EndIf;
+
+	Text = StrTemplate(
+		"IMAGES_REFRESH: files=%1; present=%2; missing=%3; uploaded=%4; failed=%5; products=%6",
+		Report.Files, Report.Present, Report.Missing, Report.Uploaded, Report.Failed, Report.Products);
+
+	If Report.Err = Undefined Then
+		WriteLogEvent("AgentVenta", EventLogLevel.Note, , Settings, Text);
+	Else
+		WriteLogEvent("AgentVenta", EventLogLevel.Error, , Settings,
+			StrTemplate("%1; error: %2", Text, Report.Err));
+	EndIf;
+
+EndProcedure // ImagesRefresh()
+
+// Сверяет одну пачку файлов с сервером и перезаливает то, чего там нет.
+// Owners пополняется товарами, чьи картинки залиты заново.
+Procedure ImagesRefreshBatch(Params, Guids, Rows, Owners, Report)
+
+	Data = New Structure;
+	Data.Insert("image_guids", Guids);
+
+	DoRequest(Params, "images/check", Data);
+
+	If Params.Err <> Undefined Then
+		Return;
+	EndIf;
+
+	Body 	= Params.Response;
+	Payload = ?(Body = Undefined, Undefined, Body["data"]);
+
+	If Payload = Undefined Then
+		Params.Err = "Images check: no data in response";
+		Return;
+	EndIf;
+
+	ToUpload = New Array;
+
+	Missing = Payload["missing"];
+
+	If Missing <> Undefined Then
+
+		For Each Guid In Missing Do
+			ToUpload.Add(Guid);
+			Report.Missing = Report.Missing + 1;
+		EndDo;
+
+	EndIf;
+
+	Present = Payload["present"];
+
+	If Present <> Undefined Then
+
+		For Each Item In Present Do
+
+			Report.Present = Report.Present + 1;
+
+			Guid = Item["image_guid"];
+			Row  = Rows.Get(Guid);
+
+			If Row = Undefined Then
+				Continue;
+			EndIf;
+
+			ServerTime = Item["image_time"];
+
+			If ServerTime = Undefined OR Number(ServerTime) <> Row.VersionMs Then
+
+				// на сервере лежит другая версия файла
+				ToUpload.Add(Guid);
+				Continue;
+
+			EndIf;
+
+			StoredUrl = StoredImageURL(Row.Ref);
+
+			If IsBlankString(StoredUrl) Then
+
+				// файл на сервере есть, но URL в 1С потерян — залить заново
+				// дешевле, чем собирать ссылку самостоятельно
+				ToUpload.Add(Guid);
+
+			Else
+
+				// сервер подтвердил файл: отсчитываем срок доверия от сверки,
+				// а не от давней заливки (см. UploadedImageTrustDays)
+				SaveUploadedImage(Row.Ref, Row.Modified, StoredUrl);
+
+			EndIf;
+
+		EndDo;
+
+	EndIf;
+
+	For Each Guid In ToUpload Do
+
+		Row = Rows.Get(Guid);
+
+		If Row = Undefined Then
+			Continue;
+		EndIf;
+
+		Url = UploadImage(Params, Row.Ref, Row.Extension, Row.VersionMs);
+
+		If Params.Err <> Undefined Then
+			// жесткий rate-limit: прерываем актуализацию, уже залитое сохранено
+			Return;
+		EndIf;
+
+		If Url = Undefined Then
+			Report.Failed = Report.Failed + 1;
+			Continue;
+		EndIf;
+
+		SaveUploadedImage(Row.Ref, Row.Modified, Url);
+
+		Report.Uploaded = Report.Uploaded + 1;
+		Owners.Insert(Row.Owner, True);
+
+	EndDo;
+
+EndProcedure // ImagesRefreshBatch()
+
+// Отправляет строки image по перезалитым товарам на активные устройства.
+// Без push/complete: для устройства это upsert, удалений не будет.
+Procedure ImagesRefreshPush(Params, Settings, Products)
+
+	For Each Row In Settings.Devices Do
+
+		If NOT Row.Enabled Then
+			Continue;
+		EndIf;
+
+		Params.Insert("DeviceID", 	Row.ID);
+		Params.Insert("Name", 		Row.Name);
+		Params.Insert("Manager",	Row.Manager);
+		Params.Insert("Timestamp", 	CurrentUniversalDateInMilliseconds());
+		Params.Insert("FImages", 	Products);
+		Params.Insert("Err",		Undefined);
+
+		SendImages(Params);
+
+		If Params.Err <> Undefined Then
+
+			WriteLogEvent("AgentVenta", EventLogLevel.Error, , Settings,
+				StrTemplate("IMAGES_REFRESH push failed: %1: %2", Row.Name, Params.Err));
+			Return;
+
+		EndIf;
+
+	EndDo;
+
+EndProcedure // ImagesRefreshPush()
+
+#EndRegion
+
 #Region DataDownload
 
 Procedure DeviceDataDownload(Params) Export
@@ -2030,10 +2418,19 @@ Function DownloadOrder(Order, Params)
 			,,,,,
 		);
 
-		// организация из приложения (company_guid), если элемент существует;
-		// иначе остаётся значение по умолчанию из ЗаполнитьШапкуДокумента
-		ОрганизацияЗаказа = ResolveCatalogRef(Справочники.Организации, Order["company_guid"]);
-		Если ОрганизацияЗаказа <> Неопределено Тогда
+		// Организация заказа — основной ФОП сотрудника, от которого пришёл заказ
+		// (Сотрудники.АС_ОсновнойФОП). Организация из приложения (company_guid)
+		// остаётся запасным вариантом: при выключенной опции useCompanies
+		// устройство её не выбирает и присылает пустое значение.
+		// Если не заполнено ни то, ни другое — остаётся значение по умолчанию
+		// из ЗаполнитьШапкуДокумента.
+		ОрганизацияЗаказа = ?(ЗначениеЗаполнено(Manager), Manager.АС_ОсновнойФОП, Неопределено);
+
+		Если НЕ ЗначениеЗаполнено(ОрганизацияЗаказа) Тогда
+			ОрганизацияЗаказа = ResolveCatalogRef(Справочники.Организации, Order["company_guid"]);
+		КонецЕсли;
+
+		Если ЗначениеЗаполнено(ОрганизацияЗаказа) Тогда
 			Doc.Организация = ОрганизацияЗаказа;
 		КонецЕсли;
 
@@ -2202,9 +2599,147 @@ Function DownloadOrder(Order, Params)
 		Return False;
 	EndTry;
 
+	///////////////////////////////////////////// заявка на доставку
+	// создаётся только после успешного проведения: повторно выданный заказ
+	// отбрасывается выше по признаку Posted, поэтому дубля заявки не будет
+	Если Order["is_delivery"] = 1 И CreateDeliveryRequest(Doc, Order) Тогда
+
+		Попытка
+			Doc.Write(DocumentWriteMode.Write);
+		Исключение
+			Txt = StrTemplate("%1: не вдалося зберегти посилання на заявку на доставку: %2", Doc.Ref, BriefErrorDescription(ErrorInfo()));
+			Message(Txt);
+			WriteLogEvent("AgentVenta", EventLogLevel.Error,, Doc.Ref, Txt);
+		КонецПопытки;
+
+	КонецЕсли;
+
 	Return True;
 
 EndFunction
+
+// Создаёт документ ЗаявкаНаДоставку по заказу и подчиняет его заказу через
+// реквизит ЗаказПокупателя.ЗаявкаНаДоставку (обратной ссылки у заявки нет).
+// С устройства приходит только признак is_delivery — все реквизиты доставки
+// берутся из подразделения контрагента одноимёнными полями; остальное
+// (Ф_КонтрагентAPI, плательщики, форма оплаты) дозаполняет сам документ
+// в ПередЗаписью по флагу Ф_ЗаполненоПоЗаказу.
+// Логика повторяет ОбменМобильноеПриложениеПереопределяемый.СоздатьЗаявкуНаДоставку.
+// Возвращает Истина, если заявка создана и ссылка проставлена в Doc (документ
+// нужно перезаписать).
+Function CreateDeliveryRequest(Doc, Order)
+
+	// заказ может приходить повторно (правки с устройства) — заявка создаётся один раз
+	Если ЗначениеЗаполнено(Doc.ЗаявкаНаДоставку) Тогда
+		Возврат Ложь;
+	КонецЕсли;
+
+	Подразделение = Doc.ПодразделениеКонтрагента;
+
+	Если НЕ ЗначениеЗаполнено(Подразделение) Тогда
+		WriteLogEvent("AgentVenta", EventLogLevel.Warning,, Doc.Ref,
+			StrTemplate("Замовлення %1: доставка запитана, але в контрагента немає підрозділу за замовчуванням — заявку не створено", Order["number"]));
+		Возврат Ложь;
+	КонецЕсли;
+
+	Если Подразделение.ВидДоставки <> Перечисления.ВидыДоставки.Службой Тогда
+		WriteLogEvent("AgentVenta", EventLogLevel.Warning,, Doc.Ref,
+			StrTemplate("Замовлення %1: вид доставки підрозділу ""%2"" не ""Службою"" — заявку не створено", Order["number"], Подразделение.ВидДоставки));
+		Возврат Ложь;
+	КонецЕсли;
+
+	Заявка = Документы.ЗаявкаНаДоставку.СоздатьДокумент();
+	ЗаполнитьЗначенияСвойств(Заявка, Подразделение);
+
+	// Автор заявки — пользователь менеджера устройства (Doc.Ответственный имеет тип
+	// Сотрудники, реквизит Автор — Пользователи), при отсутствии связи пишем
+	// пользователя сеанса обмена
+	Автор = UserByEmployee(Doc.Ответственный);
+	Если Автор = Неопределено Тогда
+		Автор = Пользователи.ТекущийПользователь();
+		WriteLogEvent("AgentVenta", EventLogLevel.Warning,, Doc.Ref,
+			StrTemplate("Замовлення %1: у співробітника ""%2"" немає пов'язаного користувача — автором заявки записано ""%3""",
+				Order["number"], Doc.Ответственный, Автор));
+	КонецЕсли;
+
+	Заявка.Дата 					= ТекущаяДата();
+	Заявка.Контрагент 				= Doc.Контрагент;
+	Заявка.ПодразделениеКонтрагента = Подразделение;
+	Заявка.Автор 					= Автор;
+	Заявка.СтатусЗаявки 			= "Отправляем";
+	Заявка.ПолныйАдресДоставки 		= DeliveryFullAddress(Подразделение);
+	Заявка.Ф_ЗаполненоПоЗаказу 		= Истина;
+
+	Попытка
+		Заявка.Записать(РежимЗаписиДокумента.Проведение);
+	Исключение
+		Txt = StrTemplate("Замовлення %1: помилка створення заявки на доставку: %2", Order["number"], BriefErrorDescription(ErrorInfo()));
+		Message(Txt);
+		WriteLogEvent("AgentVenta", EventLogLevel.Error,, Doc.Ref, Txt);
+		Возврат Ложь;
+	КонецПопытки;
+
+	Doc.ЗаявкаНаДоставку = Заявка.Ссылка;
+
+	WriteLogEvent("AgentVenta", EventLogLevel.Note,, Doc.Ref,
+		StrTemplate("Замовлення %1: створено заявку на доставку %2", Order["number"], Заявка.Ссылка));
+
+	Возврат Истина;
+
+EndFunction // CreateDeliveryRequest()
+
+// Возвращает пользователя, связанного с сотрудником, по регистру сведений
+// СотрудникиПользователя (обратное направление к
+// УправлениеНебольшойФирмойСервер.ПолучитьСотрудниковПользователя).
+// Возвращает Неопределено, если связи нет.
+Function UserByEmployee(Employee)
+
+	Если НЕ ЗначениеЗаполнено(Employee) Тогда
+		Возврат Неопределено;
+	КонецЕсли;
+
+	Query = New Query;
+	Query.Text =
+	"SELECT TOP 1
+	|	EmployeeUsers.Пользователь AS Ref
+	|FROM
+	|	InformationRegister.СотрудникиПользователя AS EmployeeUsers
+	|WHERE
+	|	EmployeeUsers.Сотрудник = &Employee
+	|	AND NOT EmployeeUsers.Пользователь.DeletionMark
+	|	AND NOT EmployeeUsers.Пользователь.Недействителен
+	|
+	|ORDER BY
+	|	EmployeeUsers.Пользователь.Description";
+
+	Query.SetParameter("Employee", Employee);
+
+	Sel = Query.Execute().Select();
+
+	While Sel.Next() Do
+
+		Return Sel.Ref;
+
+	EndDo;
+
+	Return Undefined;
+
+EndFunction // UserByEmployee()
+
+// Формирует текстовое представление адреса доставки по подразделению контрагента.
+Function DeliveryFullAddress(Подразделение)
+
+	ПолныйАдрес = Строка(Подразделение.СлужбаДоставки) + " (" + Строка(Подразделение.ВариантДоставкиПокупателю) + "): ";
+
+	Если Подразделение.ВариантДоставкиПокупателю = Перечисления.ВариантыДоставкиПокупателю.КДверям Тогда
+		ПолныйАдрес = ПолныйАдрес + Строка(Подразделение.АдресДоставки);
+	ИначеЕсли Подразделение.ВариантДоставкиПокупателю = Перечисления.ВариантыДоставкиПокупателю.НаСклад Тогда
+		ПолныйАдрес = ПолныйАдрес + Строка(Подразделение.ОтделениеДоставки);
+	КонецЕсли;
+
+	Возврат ПолныйАдрес;
+
+EndFunction // DeliveryFullAddress()
 
 // Загружает оплату из очереди pull в документ ПоступлениеВКассу.
 // Возвращает Истина, если документ можно подтвердить бекенду (pull/ack):
@@ -2816,7 +3351,14 @@ Function UploadImage(Params, FileRef, Extension, VersionMs)
 	Req = New HTTPRequest;
 	Req.Headers.Insert("Content-Type", ContentType);
 	Req.Headers.Insert("Authorization", StrTemplate("Bearer %1", Params.Token));
-	Req.Headers.Insert("X-Image-Time", Format(VersionMs, "NG=0"));
+
+	// Нулевая версия (у файла не заполнены ни дата модификации, ни дата
+	// создания) сервером отвергается — в этом случае заголовок не передаем,
+	// и версию проставляет сам сервер.
+	If VersionMs > 0 Then
+		Req.Headers.Insert("X-Image-Time", Format(VersionMs, "NG=0"));
+	EndIf;
+
 	Req.ResourceAddress = StrTemplate("/api/v1/images/%1", String(FileRef.UUID()));
 	Req.SetBodyFromBinaryData(BinData);
 
