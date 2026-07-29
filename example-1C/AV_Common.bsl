@@ -639,7 +639,9 @@ EndFunction // GetProductData()
 //  - иначе двоичные данные загружаются на relay-сервер (PUT images/{guid}),
 //    используется URL из ответа; неизмененные файлы повторно не заливаются —
 //    версия отслеживается в регистре сведений AV_UploadedImages, но запись
-//    считается действительной ограниченное время (UploadedImageTrustDays).
+//    считается действительной ограниченное время (UploadedImageTrustDays);
+//    если заливка не удалась, отдается последний известный URL из регистра —
+//    строку картинки нельзя терять, иначе push/complete удалит ее с устройства.
 // Контракт с бекендом — см. tasks/images-via-relay-plan.md.
 // Ровно одна картинка товара помечается default=1 — только ее показывает
 // приложение; приоритет: ФайлКартинкиСайт (ее показывает форма номенклатуры),
@@ -715,11 +717,27 @@ Function GetImageData(Params, Next)
 				EndIf;
 
 				If Url = Undefined Then
-					// файл не удалось передать на сервер — картинку пропускаем
-					Continue;
-				EndIf;
 
-				SaveUploadedImage(Sel.Ref, Modified, Url);
+					// Залить не удалось: файл не читается, сервер отверг его
+					// (размер, формат) или связь оборвалась. Пропускать строку
+					// нельзя — при полной выгрузке следом идет push/complete, и
+					// устройство удалит эту картинку (DELETE FROM product_images
+					// WHERE timestamp < T), хотя байты на relay остались лежать.
+					// Отдаем последний известный URL: он почти всегда еще жив, а
+					// строка на устройстве уцелеет. Срок доверия при этом НЕ
+					// продлеваем — заливку повторит следующий обмен или сверка.
+					Url = StoredImageURL(Sel.Ref);
+
+					If IsBlankString(Url) Then
+						// URL никогда не был получен — отправлять нечего
+						Continue;
+					EndIf;
+
+				Else
+
+					SaveUploadedImage(Sel.Ref, Modified, Url);
+
+				EndIf;
 
 			EndIf;
 
@@ -1889,15 +1907,17 @@ EndFunction // ImagesCheckBatchSize()
 // Актуализация картинок товаров для настройки Settings (CatalogRef.AV_Settings).
 //
 // Обычный обмен отправляет картинку один раз и больше к ней не возвращается,
-// поэтому любая потеря (истек TTL на сервере, файл не залился из-за размера или
-// обрыва связи, пересоздание базы relay) остается навсегда. Эта процедура —
-// ручное восстановление:
+// поэтому любая потеря остается навсегда — и на сервере (истек TTL, файл не
+// залился из-за размера или обрыва связи, пересоздание базы relay), и на
+// устройстве (строку удалил push/complete полной выгрузки, в пакет которой
+// картинка не попала). Эта процедура — ручное восстановление обоих слоев:
 //   1. сверяет с сервером (POST images/check), какие файлы там реально лежат;
 //   2. перезаливает отсутствующие и те, у которых версия на сервере не совпадает
 //      с версией файла в 1С;
-//   3. допосылает строки image по затронутым товарам на активные устройства —
-//      обычным push без push/complete, поэтому устройство только дописывает
-//      записи и ничего не удаляет.
+//   3. допосылает строки image по ВСЕМ сверенным товарам на активные устройства
+//      (не только по перезалитым: наличие байтов на relay не доказывает, что
+//      строка есть на устройстве) — обычным push без push/complete, поэтому
+//      устройство только дописывает записи и ничего не удаляет.
 //
 // Рассчитана на запуск в фоновом задании (кнопка в форме AV_Settings): по 4 тыс.
 // товаров это тысячи HTTP-запросов. Итог пишется в журнал регистрации (событие
@@ -2056,7 +2076,7 @@ Procedure ImagesRefresh(Settings, Report = Undefined) Export
 EndProcedure // ImagesRefresh()
 
 // Сверяет одну пачку файлов с сервером и перезаливает то, чего там нет.
-// Owners пополняется товарами, чьи картинки залиты заново.
+// Owners пополняется всеми товарами пачки — см. ImagesRefresh, п.3.
 Procedure ImagesRefreshBatch(Params, Guids, Rows, Owners, Report)
 
 	Data = New Structure;
@@ -2067,6 +2087,15 @@ Procedure ImagesRefreshBatch(Params, Guids, Rows, Owners, Report)
 	If Params.Err <> Undefined Then
 		Return;
 	EndIf;
+
+	// Строки image переотправляются по всем товарам сверенной пачки, а не только
+	// по перезалитым. Наличие байтов на relay ничего не говорит о том, есть ли
+	// строка в product_images на устройстве: ее мог удалить push/complete
+	// прошлой полной выгрузки. Push без push/complete — это upsert, поэтому
+	// лишняя отправка безвредна, а пропущенная не лечится ничем.
+	For Each KeyValue In Rows Do
+		Owners.Insert(KeyValue.Value.Owner, True);
+	EndDo;
 
 	Body 	= Params.Response;
 	Payload = ?(Body = Undefined, Undefined, Body["data"]);
@@ -2157,13 +2186,12 @@ Procedure ImagesRefreshBatch(Params, Guids, Rows, Owners, Report)
 		SaveUploadedImage(Row.Ref, Row.Modified, Url);
 
 		Report.Uploaded = Report.Uploaded + 1;
-		Owners.Insert(Row.Owner, True);
 
 	EndDo;
 
 EndProcedure // ImagesRefreshBatch()
 
-// Отправляет строки image по перезалитым товарам на активные устройства.
+// Отправляет строки image по сверенным товарам на активные устройства.
 // Без push/complete: для устройства это upsert, удалений не будет.
 Procedure ImagesRefreshPush(Params, Settings, Products)
 

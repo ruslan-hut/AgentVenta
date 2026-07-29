@@ -107,6 +107,16 @@ This means any item that was **not** included in the full sync batch gets automa
 
 The critical requirement is **completeness** — every item that should remain on the device must be included. The `push/complete` call tells the device the batch is finished so it can delete items not refreshed in this sync.
 
+Completeness is easy to break silently when building a record needs an external
+step that can fail — most often an `image` record, whose URL comes from uploading
+the bytes to the relay. If that upload fails and the record is simply skipped,
+`push/complete` deletes the image from the device even though the bytes are still
+on the relay: the picture "disappears" in the app, and no later sync brings it
+back, because a differential sync only resends what changed. **Never drop a
+record you failed to refresh** — send it with the last known good value (for an
+image, the previously stored URL) and retry the refresh on the next sync. Skip a
+record only when it has no usable value at all.
+
 **Required data types to send:**
 
 | Data type | value_id | Required | Condition |
@@ -610,8 +620,15 @@ repair its own state instead of trusting a local "already uploaded" cache.
   on the caller side, not a missing image.
 
 The reference module implements this walk in `AV_Common.ImagesRefresh`: check in
-batches, re-upload what is gone, then push the affected `image` records to the
-devices without `push/complete` (upsert only, no deletions).
+batches, re-upload what is gone, then push `image` records to the devices without
+`push/complete` (upsert only, no deletions).
+
+Push the records for **every checked product**, not only for the ones re-uploaded.
+A `present` answer proves the bytes are on the relay; it says nothing about
+whether the device still holds the matching `image` row — it may have been pruned
+by an earlier `push/complete` (see the full-sync completeness note above). Since
+this push carries no `push/complete`, resending a record the device already has
+costs traffic and nothing else, while a record left out stays lost forever.
 
 ---
 
