@@ -3,7 +3,7 @@ package ua.com.programmer.agentventa.extensions
 import okhttp3.HttpUrl
 import retrofit2.HttpException
 
-private const val ERROR_BODY_LIMIT = 500
+private const val ERROR_BODY_LIMIT = 2000
 
 /**
  * Diagnostic description of an HTTP failure: status, protocol, the *final*
