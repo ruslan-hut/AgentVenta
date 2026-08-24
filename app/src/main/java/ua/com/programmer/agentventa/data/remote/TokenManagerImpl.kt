@@ -8,7 +8,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import ua.com.programmer.agentventa.data.local.entity.UserAccount
+import retrofit2.HttpException
 import ua.com.programmer.agentventa.data.remote.api.HttpClientApi
+import ua.com.programmer.agentventa.extensions.describe
 import ua.com.programmer.agentventa.extensions.trimForLog
 import ua.com.programmer.agentventa.infrastructure.logger.Logger
 import ua.com.programmer.agentventa.domain.repository.UserAccountRepository
@@ -209,6 +211,12 @@ class TokenManagerImpl @Inject constructor(
 
                 TokenManager.TokenResult.Success(newToken, canRead)
 
+            } catch (e: HttpException) {
+                // Log the full diagnostic (protocol, final URL, server body) but
+                // keep the returned message short: it is surfaced in the sync
+                // notification, and 1C error pages run to kilobytes.
+                logger.e(logTag, "$tag: Token refresh failed: ${e.describe()}")
+                TokenManager.TokenResult.Error("Token refresh failed: HTTP ${e.code()}", e)
             } catch (e: Exception) {
                 val message = "Token refresh failed: ${e.message}"
                 logger.e(logTag, "$tag: $message")

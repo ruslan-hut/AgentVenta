@@ -17,6 +17,7 @@ import retrofit2.Retrofit
 import ua.com.programmer.agentventa.data.local.entity.UserAccount
 import ua.com.programmer.agentventa.data.local.entity.connectionSettingsChanged
 import ua.com.programmer.agentventa.data.local.entity.getBaseUrl
+import ua.com.programmer.agentventa.extensions.describe
 import ua.com.programmer.agentventa.data.local.entity.getGuid
 import ua.com.programmer.agentventa.data.local.entity.isDemo
 import ua.com.programmer.agentventa.data.local.entity.isRelayRest
@@ -283,7 +284,7 @@ class NetworkRepositoryImpl @Inject constructor(
                 }
                 counters.clear()
             } catch (e: HttpException) {
-                logger.e(logTag, "Http error: $item: $e")
+                logger.e(logTag, "Http error: $item: ${e.describe()}")
                 onConnectionError()
                 emit(Result.Error("${e.message()} (${e.code()})"))
                 return@flow
@@ -377,7 +378,7 @@ class NetworkRepositoryImpl @Inject constructor(
                     emit(it)
                 }
             } catch (e: HttpException) {
-                logger.e(logTag, "Http error: send: $e")
+                logger.e(logTag, "Http error: send: ${e.describe()}")
                 onConnectionError()
                 emit(Result.Error("${e.message()} (${e.code()})"))
                 return@flow
