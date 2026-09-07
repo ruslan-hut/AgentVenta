@@ -13,4 +13,5 @@ interface CashRepository: DocumentRepository<Cash> {
     override suspend fun updateDocument(document: Cash): Boolean
     suspend fun setCompany(guid: String, company: Company)
     suspend fun setClient(guid: String, client: Client)
+    suspend fun getClient(guid: String): Client?
 }

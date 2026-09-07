@@ -79,6 +79,10 @@ class CashRepositoryImpl @Inject constructor(
         dao.setClient(guid, client.guid, client.description)
     }
 
+    override suspend fun getClient(guid: String): Client? {
+        return dao.getClient(guid)
+    }
+
     override suspend fun deleteDocument(document: Cash): Boolean {
         return dao.delete(document) > 0
     }

@@ -101,6 +101,16 @@ class CashViewModel @Inject constructor(
         )
     }
 
+    fun setClient(clientGuid: String?) {
+        if (clientGuid.isNullOrEmpty() || cash.guid.isEmpty()) return
+        if (cash.clientGuid.isNotEmpty()) return
+        val docGuid = cash.guid
+        viewModelScope.launch {
+            val client = cashRepository.getClient(clientGuid) ?: return@launch
+            cashRepository.setClient(docGuid, client)
+        }
+    }
+
     fun onClientClick(client: LClient, popUp: () -> Unit) {
         val docGuid = cash.guid
         viewModelScope.launch {

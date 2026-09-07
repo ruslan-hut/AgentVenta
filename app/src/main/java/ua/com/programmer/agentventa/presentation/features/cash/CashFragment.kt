@@ -67,6 +67,7 @@ class CashFragment: Fragment(), MenuProvider {
                 it?.guid ?: "",
                 it?.companyGuid ?: "",
                 )
+            viewModel.setClient(navigationArgs.clientGuid)
         }
 
         sharedModel.selectClientAction = { client, popUp ->

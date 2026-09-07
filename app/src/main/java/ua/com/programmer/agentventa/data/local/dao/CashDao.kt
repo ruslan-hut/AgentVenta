@@ -9,6 +9,7 @@ import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 import ua.com.programmer.agentventa.data.local.entity.Cash
+import ua.com.programmer.agentventa.data.local.entity.Client
 import ua.com.programmer.agentventa.data.local.entity.DocumentTotals
 
 @Dao
@@ -109,6 +110,9 @@ interface CashDao {
 
     @Query("UPDATE cash SET company_guid=:companyGuid, company=:companyDescription WHERE guid=:guid")
     suspend fun setCompany(guid: String, companyGuid: String, companyDescription: String)
+
+    @Query("SELECT * FROM clients WHERE guid=:guid AND db_guid IN (SELECT guid FROM user_accounts WHERE is_current=1)")
+    suspend fun getClient(guid: String): Client?
 
     @Query("UPDATE cash SET client_guid=:clientGuid, client=:clientDescription WHERE guid=:guid")
     suspend fun setClient(guid: String, clientGuid: String, clientDescription: String)
