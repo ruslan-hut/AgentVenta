@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ua.com.programmer.agentventa.data.local.entity.Cash
@@ -62,7 +63,12 @@ class CashViewModel @Inject constructor(
 
     fun onEditSum(enteredSum: String) {
         val sum = enteredSum.toDoubleOrNull() ?: 0.0
-        updateDocument(cash.copy(sum = sum))
+        if (sum == cash.sum) return
+        val updated = cash.copy(sum = sum)
+        // committed on focus loss / onPause, so the write must survive the fragment going away
+        viewModelScope.launch(NonCancellable) {
+            withContext(ioDispatcher) { cashRepository.updateDocument(updated) }
+        }
     }
 
     fun saveDocument(enteredSum: String) {

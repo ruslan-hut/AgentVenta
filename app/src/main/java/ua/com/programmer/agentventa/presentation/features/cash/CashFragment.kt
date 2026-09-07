@@ -136,6 +136,9 @@ class CashFragment: Fragment(), MenuProvider {
             }
         }
         binding.docSum.setOnEditorActionListener { _, actionId, _ -> onEditTextAction(actionId) }
+        binding.docSum.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) commitSum()
+        }
         binding.fabSave.setOnClickListener { saveDocument() }
 
         viewModel.saveResult.observe(this.viewLifecycleOwner) {
@@ -153,10 +156,19 @@ class CashFragment: Fragment(), MenuProvider {
         }
     }
 
+    override fun onPause() {
+        commitSum()
+        super.onPause()
+    }
+
+    private fun commitSum() {
+        val binding = _binding ?: return
+        viewModel.onEditSum(binding.docSum.text.toString().replace(",","."))
+    }
+
     private fun onEditTextAction(actionId: Int): Boolean {
         if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_NEXT) {
-            val enteredSum = binding.docSum.text.toString().replace(",",".")
-            viewModel.onEditSum(enteredSum)
+            commitSum()
             return true
         }
         return false
@@ -222,7 +234,7 @@ class CashFragment: Fragment(), MenuProvider {
     private fun saveDocument() {
         // Update sum from input field first
         val enteredSum = binding.docSum.text.toString().replace(",",".")
-        viewModel.onEditSum(enteredSum)
+        commitSum()
 
         // Validate document before saving
         if (notReadyToProcess()) return
