@@ -105,6 +105,9 @@ class FakeCashRepository(
         ))
     }
 
+    override suspend fun getClient(guid: String): Client? =
+        clients.value.firstOrNull { it.guid == guid }
+
     // Test helper methods
 
     fun addCash(cash: Cash) {

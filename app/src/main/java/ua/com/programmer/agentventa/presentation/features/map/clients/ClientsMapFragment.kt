@@ -83,7 +83,7 @@ class ClientsMapFragment: Fragment(), MenuProvider, OnMapReadyCallback {
     override fun onMapReady(googleMap: GoogleMap) {
         map = googleMap
         map?.let {
-            val markerManager = MarkerManager(map)
+            val markerManager = MarkerManager(it)
             markerCollection = markerManager.newCollection()
         }
 
@@ -114,7 +114,7 @@ class ClientsMapFragment: Fragment(), MenuProvider, OnMapReadyCallback {
     }
 
     private fun showLocation(locations: List<LClientLocation>) {
-        markerCollection?.markers?.forEach {
+        markerCollection?.getMarkers()?.forEach {
             if (it.tag != markerTagCurrentLocation) {
                 it.remove()
             }
@@ -142,7 +142,7 @@ class ClientsMapFragment: Fragment(), MenuProvider, OnMapReadyCallback {
         if (location == null) return
         markerCollection?.let { m ->
             val latLng = LatLng(location.latitude, location.longitude)
-            val marker = m.markers?.find {
+            val marker = m.getMarkers()?.find {
                 it.tag == markerTagCurrentLocation
             } ?: m.addMarker(
                 currentLocationOptions(location)

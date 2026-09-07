@@ -134,7 +134,7 @@ class LocationPickupFragment: Fragment(), MenuProvider, OnMapReadyCallback {
     override fun onMapReady(googleMap: GoogleMap) {
         map = googleMap
         map?.let {
-            val markerManager = MarkerManager(map)
+            val markerManager = MarkerManager(it)
             markerCollection = markerManager.newCollection()
             markerCollection?.setOnMarkerDragListener (
                 object : OnMarkerDragListener {
@@ -191,7 +191,7 @@ class LocationPickupFragment: Fragment(), MenuProvider, OnMapReadyCallback {
         if (location == null || clientLocation?.hasLocation() == true) return
         markerCollection?.let { m ->
             val latLng = LatLng(location.latitude, location.longitude)
-            val marker = m.markers?.find {
+            val marker = m.getMarkers()?.find {
                 it.tag == markerTagCurrentLocation
             } ?: m.addMarker(
                 currentLocationOptions(location)
@@ -223,7 +223,7 @@ class LocationPickupFragment: Fragment(), MenuProvider, OnMapReadyCallback {
         }
         val m = map ?: return
         val c = clientLocation ?: return
-        val marker = markerCollection?.markers?.find {
+        val marker = markerCollection?.getMarkers()?.find {
             it.tag == c.clientGuid
         } ?: markerCollection?.addMarker(clientLocationOptions(c))
         marker?.apply {
@@ -236,14 +236,14 @@ class LocationPickupFragment: Fragment(), MenuProvider, OnMapReadyCallback {
         m.moveCamera(com.google.android.gms.maps.CameraUpdateFactory.newLatLngZoom(
                 location, 17f
             ))
-        markerCollection?.markers?.find {
+        markerCollection?.getMarkers()?.find {
             it.tag == markerTagCurrentLocation
         }?.remove()
     }
 
     private fun deleteClientMarker() {
         clientLocation?.let { c ->
-            markerCollection?.markers?.find {
+            markerCollection?.getMarkers()?.find {
                 it.tag == c.clientGuid
             }?.remove()
         }

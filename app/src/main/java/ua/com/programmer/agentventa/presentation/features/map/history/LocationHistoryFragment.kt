@@ -77,7 +77,7 @@ class LocationHistoryFragment: Fragment(), MenuProvider, OnMapReadyCallback {
     override fun onMapReady(googleMap: GoogleMap) {
         map = googleMap
         map?.let {
-            val markerManager = MarkerManager(map)
+            val markerManager = MarkerManager(it)
             markerCollection = markerManager.newCollection()
         }
 
