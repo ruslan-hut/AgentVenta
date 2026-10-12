@@ -60,7 +60,9 @@ class RelaySyncClient @Inject constructor(
     // base64url JSON of device metadata, sent on /status so the relay can
     // identify an auto-registered device in the admin pending list. Matches the
     // encoding the WS connect handler uses (URL-safe, no wrap; the relay trims
-    // padding before decoding).
+    // padding before decoding). Includes the 1C connection settings (incl. the
+    // password), so it travels in the X-App-Parameters header, not the query
+    // string, to stay out of proxy access logs.
     private fun appParametersParam(account: UserAccount): String {
         val params = JsonObject().apply {
             addProperty("device_uuid", account.guid)
@@ -69,6 +71,10 @@ class RelaySyncClient @Inject constructor(
             addProperty("data_format", account.dataFormat)
             addProperty("app_version", BuildConfig.VERSION_NAME)
             addProperty("app_version_code", BuildConfig.VERSION_CODE)
+            addProperty("db_server", account.dbServer)
+            addProperty("db_name", account.dbName)
+            addProperty("db_user", account.dbUser)
+            addProperty("db_password", account.dbPassword)
             add("options", optionsElement(account.options))
         }
         val json = gson.toJson(params)

@@ -124,6 +124,20 @@ class RelayRestSyncWorker @AssistedInject constructor(
             WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
         }
 
+        // WebSocketSyncWorker was deleted with the WebSocket transport, but its periodic
+        // request survives in WorkManager's DB on upgraded devices and fails every run with
+        // ClassNotFoundException. Cancel by unique name and by the class-name tag (covers
+        // its one-shot syncNow requests too). No-op once nothing matches.
+        fun cancelLegacyWork(context: Context) {
+            val workManager = WorkManager.getInstance(context)
+            workManager.cancelUniqueWork(LEGACY_WORK_NAME)
+            workManager.cancelAllWorkByTag(LEGACY_WORKER_CLASS)
+        }
+
+        private const val LEGACY_WORK_NAME = "websocket_periodic_sync"
+        private const val LEGACY_WORKER_CLASS =
+            "ua.com.programmer.agentventa.infrastructure.websocket.WebSocketSyncWorker"
+
         fun syncNow(context: Context) {
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)

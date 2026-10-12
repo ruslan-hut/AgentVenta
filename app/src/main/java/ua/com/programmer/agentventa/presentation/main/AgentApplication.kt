@@ -24,6 +24,7 @@ class AgentApplication : Application(), Configuration.Provider {
         // Schedule periodic background sync for REST-relay accounts. No-ops for
         // direct-1C / demo accounts (handled by manual HTTP sync).
         RelayRestSyncWorker.scheduleWithDefaultInterval(this)
+        RelayRestSyncWorker.cancelLegacyWork(this)
 
         // Remote debug log pipeline. Idempotent — start() is a no-op if the
         // drain loop is already running. Worker safety-net for process kill.

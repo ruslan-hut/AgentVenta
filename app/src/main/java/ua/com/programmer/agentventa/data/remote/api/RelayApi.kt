@@ -27,9 +27,10 @@ interface RelayApi {
     @GET("api/v1/device/status")
     suspend fun status(
         @Header("Authorization") auth: String,
-        // base64url JSON: lets the relay capture description/license so the
-        // admin can identify an auto-registered device. Optional.
-        @Query("app_parameters") appParameters: String? = null,
+        // base64url JSON: lets the relay capture description/license and the
+        // 1C connection settings for the admin device page. A header rather
+        // than a query param because it carries the db password. Optional.
+        @Header("X-App-Parameters") appParameters: String? = null,
     ): RelayEnvelope<RelayStatusData>
 
     @GET("api/v1/device/pull")
