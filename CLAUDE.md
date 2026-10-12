@@ -61,7 +61,7 @@ Version is auto-incremented on build via `app/version.properties`. Format: `3.0.
 - **standart**: Standard production build (targetSdk 35)
 - **beta**: Beta testing build with β suffix (targetSdk 35)
 
-Both flavors support minSdk 23, compileSdk 37, Java 21. (defaultConfig targetSdk is 37; both flavors override to 36 — Play's floor.)
+Both flavors support minSdk 24 (Play automatic protection floor), compileSdk 37, Java 21. (defaultConfig targetSdk is 37; both flavors override to 36 — Play's floor.)
 
 ### Build Config Fields
 Both debug and release builds expose:
@@ -749,26 +749,26 @@ Demo mode available for evaluation:
 
 ## Key Dependencies
 
-- **Kotlin**: 2.4.20
+- **Kotlin**: 2.4.21
 - **Hilt (Dagger)**: 2.60.1
-- **Room**: 2.8.4
+- **Room**: 2.8.5
 - **Retrofit**: 3.0.0
 - **OkHttp Logging**: 5.5.0
-- **Navigation Component**: 2.9.8 (2.10.0 requires minSdk 24 — blocked)
+- **Navigation Component**: 2.10.2 (needs minSdk 24)
 - **CameraX**: 1.6.2
-- **Firebase BOM**: 34.18.0 (Messaging, Crashlytics, Firestore, Auth)
+- **Firebase BOM**: 35.0.0 (Messaging, Crashlytics, Firestore, Auth)
 - **Glide**: 5.0.9
-- **Google Play Services**: Maps 20.0.0, Location 21.4.0; maps-utils 5.2.0
-- **WorkManager**: 2.11.2
+- **Google Play Services**: Maps 20.0.0, Location 21.4.0; maps-utils 6.0.0
+- **WorkManager**: 2.12.0
 - **Lifecycle**: 2.11.0
 - **Material**: 1.14.0
-- **KSP**: 2.3.11
-- **AGP**: 9.4.0 (compileSdk 37, targetSdk 36 in both flavors)
+- **KSP**: 2.3.12
+- **AGP**: 9.4.1 (compileSdk 37, targetSdk 36 in both flavors)
 
 ### Test Dependencies
-- JUnit 4.13.2, Mockito 5.23.0, Mockito-Kotlin 6.3.0
+- JUnit 4.13.2, Mockito 5.24.0, Mockito-Kotlin 6.4.0
 - Google Truth 1.4.5, Turbine 1.2.1
-- Coroutines Test 1.11.0, Robolectric 4.16.1
+- Coroutines Test 1.11.0, Robolectric 4.17
 - AndroidX Test (Core, JUnit, Espresso, Arch Core Testing)
 
 ## Key Constants (`Constants.java`)
