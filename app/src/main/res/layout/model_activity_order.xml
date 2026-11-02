@@ -22,11 +22,21 @@
             android:layout_height="wrap_content">
         </com.google.android.material.tabs.TabLayout>
 
+        <TextView
+            android:id="@+id/fiscal_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_below="@+id/order_tabs"
+            android:background="?attr/colorErrorContainer"
+            android:padding="8dp"
+            android:textColor="?attr/colorOnErrorContainer"
+            android:visibility="gone" />
+
         <androidx.viewpager2.widget.ViewPager2
             android:id="@+id/container"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:layout_below="@+id/order_tabs"
+            android:layout_below="@+id/fiscal_status"
             android:layout_above="@+id/order_bottom_menu"
             app:layout_behavior="@string/appbar_scrolling_view_behavior">
 

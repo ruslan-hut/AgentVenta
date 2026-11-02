@@ -101,7 +101,7 @@
     <string name="pref_title_sort_by_name">Сортування за назвою</string>
     <string name="pref_title_diagnostics">Діагностика</string>
     <string name="pref_title_debug_logs">Надсилати журнал діагностики</string>
-    <string name="pref_desc_debug_logs">Надсилає детальні логи WebSocket на сервер для підтримки</string>
+    <string name="pref_desc_debug_logs">Надсилає детальні діагностичні логи на сервер для підтримки</string>
     <string name="rests_only">Тільки із залишком</string>
     <string name="whole_list">Всі товари</string>
     <string name="price_type">Категорія цін</string>
@@ -371,6 +371,9 @@
     <string name="operation_successful">Операцію виконано успішно</string>
     <string name="payment_type">Тип розрахунку</string>
     <string name="fiscal_service_error">Помилка реєстрації фіскального чека</string>
+    <string name="fiscal_service_busy">Попередня фіскальна операція ще виконується. Повторіть трохи згодом</string>
+    <string name="fiscal_state_pending">Чек надіслано, але результат невідомий. Замовлення заблоковано. Натисніть «Зберегти», щоб перевірити ще раз</string>
+    <string name="fiscal_state_failed">Чек не зареєстровано, повторно надіслати його не можна. Змахніть замовлення вліво у списку, щоб створити копію, і проведіть її</string>
     <string name="error_cannot_fiscal">Неможливо зареєструвати фіскальний чек, перевірте заповненя документа</string>
     <string name="view_receipt">Перегляд чека</string>
     <string name="error_fiscal_not_ready">Сервіс ПРРО не підключений</string>

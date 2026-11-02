@@ -13,6 +13,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import ua.com.programmer.agentventa.data.local.entity.Order
 import ua.com.programmer.agentventa.data.local.entity.getDistanceText
 import ua.com.programmer.agentventa.data.local.entity.hasLocation
+import ua.com.programmer.agentventa.data.local.entity.isFiscalLocked
 import ua.com.programmer.agentventa.databinding.ModelContentOrderBinding
 import ua.com.programmer.agentventa.extensions.format
 import ua.com.programmer.agentventa.extensions.formatAsInt
@@ -115,7 +116,9 @@ class OrderPageTitle: Fragment() {
                 elementDeliveryDate.visibleIf(options.useDeliveryDate)
                 elementPaymentType.visibleIf(options.allowPaymentType)
 
-                if (order.isProcessed > 0) {
+                if (order.isProcessed > 0 || order.isFiscalLocked()) {
+                    docCompany.isEnabled = false
+                    docStore.isEnabled = false
                     docClient.isEnabled = false
                     docDeliveryDate.isEnabled = false
                     docPriceType.isEnabled = false
@@ -125,6 +128,8 @@ class OrderPageTitle: Fragment() {
                     docIsDelivery.isEnabled = false
                     docNotes.isEnabled = false
                 } else {
+                    docCompany.isEnabled = true
+                    docStore.isEnabled = true
                     docClient.isEnabled = true
                     docDeliveryDate.isEnabled = true
                     docPriceType.isEnabled = options.allowPriceTypeChoose

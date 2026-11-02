@@ -168,7 +168,7 @@ Several classes share one file (not one-file-per-use-case): order create/save/de
 
 ### Database (Room)
 
-**Database:** AppDatabase (version 32)
+**Database:** AppDatabase (version 33)
 
 **Key Entity Categories:**
 - **Documents**: Order, Cash, Task (with isSent, isProcessed flags)
@@ -195,7 +195,7 @@ Most entities use `db_guid` in composite primary keys. Each UserAccount represen
 - **Single PK**: UserAccount (guid only — its guid IS the `db_guid` for other tables)
 
 **Migration Strategy:**
-Manual migrations defined: MIGRATION_13_14 through MIGRATION_31_32. Schema location: `app/schemas/`
+Manual migrations defined: MIGRATION_13_14 through MIGRATION_32_33. Schema location: `app/schemas/`
 
 Key migrations since v20:
 - **20→21**: Added performance indexes on orders, clients, products, order_content tables
@@ -210,6 +210,7 @@ Key migrations since v20:
 - **29→30**: Added `group_name`/`group_sum` to `debts` for debt-list grouping
 - **30→31**: Added `reference` column to `cash` (parent-document presentation text)
 - **31→32**: Added `is_delivery` column to `orders` (delivery flag)
+- **32→33**: Added `fiscal_state` column to `orders` (fiscal registration progress, local only)
 
 ### Repository Pattern
 
@@ -294,6 +295,8 @@ Company/Store: ListViewModel (shared name, separate packages)
 
 **Remote Debug Logging** (`/infrastructure/logger/RemoteLogUploader.kt`):
 - Drains `DebugLogRepository` (`debug_log_entries` table) to the relay's `POST api/v1/device/logs` via `DebugLogApi`, using the `@DebugLogClient` client and the same Bearer auth.
+- Enabled by `DebugLogToggle`: local `debug_logs_force_enabled` OR the `debugLogsEnabled` server option. Upload is identical in both connection modes; the option arrives via `GET check` at the next manual sync (direct-1C) or via pull within ~15 min (relay).
+- The uploader must not log through `Logger` (feedback loop through `RemoteLogSink`); it writes its own failures to `LogRepository` only.
 
 **Sync Strategy (direct-1C HTTP mode, `HTTP_service`, manual):**
 1. **Full Sync**: Download all catalogs (clients, goods, debts, payment_types, companies, stores, rests, images, discounts) based on UserOptions. Optional catalogs added to sync queue conditionally (e.g., `discounts` only when `complexDiscounts=true`, `companies` only when `useCompanies=true`). Cleans old data via timestamp comparison.
@@ -452,6 +455,8 @@ specificity first and ancestor depth second:
 - `Order.discountValue` stores the total discount amount across all lines
 - Product groups identified by `Product.isGroup = 1`, linked via `Product.groupGuid`. The hierarchy is walked **recursively** (up to 10 levels) — a rule on a top-level group reaches products nested well below it
 
+**Fiscal receipts:** `buildReceipt` (`/presentation/features/fiscal/checkbox/ReceiptBuilder.kt`) sends each line's adjustment as a `DISCOUNT` or `EXTRA_CHARGE` in `VALUE` mode, in kopecks, derived from `price × quantity` vs `OrderContent.sum` rather than the `discount` field. Rounding differences go onto the last adjusted line so the lines add up exactly to `Order.price`. The header `Order.discount` is not sent: it does not change the order total. The kopeck unit is not in the API spec; it was confirmed on a test cash register.
+
 **Field-edit gating (two independent server flags):**
 - `UserOptions.allowPriceEdit` — gates the price field (`editPrice`) in `PickerFragment`.
 - `UserOptions.allowDiscountEdit` — gates the discount fields (`editDiscountPercent`, `editDiscountPrice`); effective only when `complexDiscounts` is also on (`canEditDiscount = complexDiscounts && allowDiscountEdit`).
@@ -469,7 +474,26 @@ Foreground-only GPS tracking via `LocationTracker` (`@Singleton`, in-process —
 - LOCATION_MIN_DISTANCE: Min distance between tracked points
 
 #### Fiscal Receipt Integration
-Checkbox PRRO system integration for Ukrainian fiscal compliance. Order marked with `isFiscal=1` triggers receipt creation. Flow: Order saved → FiscalFragment → Checkbox API (cashier login, shift open, receipt create) → Store fiscal number.
+Checkbox PRRO system integration for Ukrainian fiscal compliance. Saving an order with `isFiscal=1` registers a receipt whose id is the order guid. The cashier session and shift are set up on `FiscalFragment` and live in memory only (`Checkbox`, held by the activity-scoped `FiscalViewModel`).
+
+**Only an explicit server answer changes state.** A timeout, dropped connection or 5xx says nothing about the server side, so it never clears the session or shift and never counts as "receipt not created". A POST goes out only after the GET on that id returned 404.
+
+Some server behaviour is not in the API spec and was established on a test cash register: a missing receipt is `404` (`base.not_found`), a repeated id is `400` (`receipt.already_exists`), `GET cashier/shift` with no shift is `200` with a `null` body, and `has_shift` in `cash-registers/info` is unreliable (use `cashier/shift`). `CheckboxLiveTest` re-checks all this against the real API; it needs `CHECKBOX_PIN` and `CHECKBOX_LICENSE` in `local.properties`, runs only with `CHECKBOX_LIVE=1`, and refuses a register that is not `is_test`.
+
+`Order.fiscalState` (`OrderFiscalState`) tracks each order; anything but `NONE` makes it non-editable (`isFiscalLocked()`):
+
+| State | Meaning | Way out |
+|-------|---------|---------|
+| `NONE` | No receipt sent, or the server explicitly refused the request (4xx) or reported none exists | Normal editing |
+| `PENDING` | Set **before** the POST; outcome unknown (lost response, 5xx, still `CREATED` after the 90 s poll limit) | Checked once when the order is opened with a live session, or by pressing Save |
+| `REGISTERED` | `DONE`; `is_processed=1` set in the same UPDATE by the service itself, so it holds even if the screen is gone | Terminal |
+| `FAILED` | Receipt status `ERROR`/`CANCELLATION`/`CANCELLED`; its id cannot be reused, order is not processed | Copy it (swipe left in the list): `CopyOrderUseCase` carries content and totals only for this state, under a new id. May also be deleted |
+
+Service receipts (cash in/out) belong to no order, so their id and sum are kept in prefs until the outcome is known, and a new one is refused while the previous is unresolved.
+
+**Offline scope:** only the case where the device reaches Checkbox and Checkbox has lost the tax service (ДПС). Checkbox then issues receipts from its reserve numbers and sends them later on its own; the app just shows `offline_mode` and tells the cashier when a receipt has `is_created_offline`. With no connection to Checkbox, fiscal orders cannot be processed. `go-offline`, `go-online`, `sell-offline` and the offline-code endpoints are deliberately unused.
+
+`OperationResult.orderGuid` ties a result to its order: fiscal calls outlive the screen and the shared LiveData replays, so `OrderFragment` consumes each result once and ignores other orders' results.
 
 **Fiscal Options:** Provider ID, Device ID, Cashier PIN stored in UserAccount.options.
 
@@ -514,6 +538,7 @@ Keys **not** in any `PreferenceScreen` — driven by custom UI and read directly
   `use_in_fiscal_service` (`PrinterViewModel`)
 - Webhook printer: `webhook_print_enabled|url|method|use_auth|username|password` (`WebhookPrintService`)
 - Relay cleanup checkpoint: `pending_cleanup_timestamp`, `pending_cleanup_account` (`RelaySyncClient`)
+- Unresolved service receipt: `fiscal_pending_service_id`, `fiscal_pending_service_value` (`Checkbox`)
 - Scanner: a **separate** prefs file `scanner_settings` holding `keystroke_timeout`,
   `min_barcode_length`, `terminator_key`, `prefix_to_strip`, `suffix_to_strip` (`ScannerSettings`)
 
@@ -608,7 +633,7 @@ Two independent printing mechanisms in `/infrastructure/printer/`:
 │
 ├── /data/                               # Data Layer
 │   ├── /local/
-│   │   ├── /database/                   # AppDatabase (v32)
+│   │   ├── /database/                   # AppDatabase (v33)
 │   │   ├── /dao/                        # Room DAOs (15 DAOs)
 │   │   └── /entity/                     # Room entities (21 entities)
 │   ├── /remote/
@@ -715,7 +740,7 @@ Two independent printing mechanisms in `/infrastructure/printer/`:
 11. Create ViewModel (extend DocumentViewModel<T>) and Fragment in `/presentation/features/{type}/`
 
 ### When Modifying Database Schema
-1. Increment AppDatabase version (currently 32)
+1. Increment AppDatabase version (currently 33)
 2. Create MIGRATION_X_Y in AppDatabase
 3. Test migration on existing data
 4. Update schema export in `app/schemas/`

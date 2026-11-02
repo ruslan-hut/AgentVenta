@@ -15,6 +15,7 @@ import ua.com.programmer.agentventa.data.local.entity.LOrderContent
 import ua.com.programmer.agentventa.data.local.entity.LocationHistory
 import ua.com.programmer.agentventa.data.local.entity.Order
 import ua.com.programmer.agentventa.data.local.entity.OrderContent
+import ua.com.programmer.agentventa.data.local.entity.OrderFiscalState
 import ua.com.programmer.agentventa.data.local.entity.PaymentType
 import ua.com.programmer.agentventa.data.local.entity.PreviousOrderContent
 import ua.com.programmer.agentventa.data.local.entity.PriceType
@@ -174,6 +175,19 @@ class OrderRepositoryImpl @Inject constructor(
 
     override suspend fun setClient(guid: String, client: Client) {
         return orderDao.setClient(guid, client.guid, client.description)
+    }
+
+    override suspend fun setFiscalState(guid: String, state: Int) {
+        orderDao.setFiscalState(guid, state)
+    }
+
+    override suspend fun markFiscalRegistered(guid: String) {
+        orderDao.markFiscalRegistered(guid, OrderFiscalState.REGISTERED, System.currentTimeMillis() / 1000)
+    }
+
+    override suspend fun copyContent(fromGuid: String, toGuid: String) {
+        val lines = orderDao.getContentLines(fromGuid).map { it.copy(id = 0, orderGuid = toGuid) }
+        orderDao.replaceContent(toGuid, lines)
     }
 
     override fun getDocumentContent(guid: String): Flow<List<LOrderContent>> {

@@ -146,7 +146,7 @@
     <string name="pref_title_sort_by_name">Sort by name</string>
     <string name="pref_title_diagnostics">Diagnostics</string>
     <string name="pref_title_debug_logs">Upload debug logs</string>
-    <string name="pref_desc_debug_logs">Send detailed WebSocket logs to the server for support</string>
+    <string name="pref_desc_debug_logs">Send detailed diagnostic logs to the server for support</string>
     <string name="rests_only">Rests only</string>
     <string name="whole_list">Whole list</string>
     <string name="price_type">Price type</string>
@@ -421,6 +421,9 @@
     <string name="operation_successful">Operation performed successfully</string>
     <string name="payment_type">Payment type</string>
     <string name="fiscal_service_error">Fiscal service error</string>
+    <string name="fiscal_service_busy">The previous fiscal operation is still running. Try again shortly</string>
+    <string name="fiscal_state_pending">The receipt was sent, but its result is unknown. The order is locked. Press Save to check again</string>
+    <string name="fiscal_state_failed">The receipt was not registered and cannot be sent again. Swipe this order left in the list to copy it, then process the copy</string>
     <string name="error_cannot_fiscal">Cannot register fiscal receipt, check document</string>
     <string name="view_receipt">Receipt preview</string>
     <string name="error_fiscal_not_ready">Fiscal service not ready</string>

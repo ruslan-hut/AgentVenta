@@ -1,6 +1,7 @@
 package ua.com.programmer.agentventa.domain.usecase.order
 
 import ua.com.programmer.agentventa.data.local.entity.Order
+import ua.com.programmer.agentventa.data.local.entity.OrderFiscalState
 import ua.com.programmer.agentventa.domain.result.DomainException
 import ua.com.programmer.agentventa.domain.result.Result
 import ua.com.programmer.agentventa.domain.usecase.SuspendUseCase
@@ -21,7 +22,7 @@ class CopyOrderUseCase @Inject constructor(
             ?: return Result.Error(DomainException.DatabaseError("Failed to create new order"))
 
         // Copy relevant fields from source order
-        val copy = newOrder.copy(
+        val header = newOrder.copy(
             companyGuid = params.companyGuid,
             company = params.company,
             storeGuid = params.storeGuid,
@@ -34,8 +35,30 @@ class CopyOrderUseCase @Inject constructor(
             isFiscal = params.isFiscal,
         )
 
+        // A refused fiscal order can only be retried as a copy, so that copy has to
+        // carry the whole sale. An ordinary copy stays a blank order for the same client.
+        val isFiscalRetry = params.fiscalState == OrderFiscalState.FAILED
+        val copy = if (isFiscalRetry) {
+            header.copy(
+                deliveryDate = params.deliveryDate,
+                notes = params.notes,
+                discount = params.discount,
+                price = params.price,
+                quantity = params.quantity,
+                weight = params.weight,
+                discountValue = params.discountValue,
+                isReturn = params.isReturn,
+                isDelivery = params.isDelivery,
+            )
+        } else {
+            header
+        }
+
         // Save the copy
         val saved = orderRepository.updateDocument(copy)
+        if (saved && isFiscalRetry) {
+            orderRepository.copyContent(params.guid, copy.guid)
+        }
         return if (saved) {
             Result.Success(copy)
         } else {

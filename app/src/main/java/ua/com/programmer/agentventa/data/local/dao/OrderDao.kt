@@ -50,6 +50,13 @@ interface OrderDao {
     @Update(onConflict = OnConflictStrategy.REPLACE)
     suspend fun update(document: Order): Int
 
+    @Query("UPDATE orders SET fiscal_state=:state WHERE guid=:guid")
+    suspend fun setFiscalState(guid: String, state: Int): Int
+
+    @Query("UPDATE orders SET fiscal_state=:state, is_processed=1, time_saved=:timeSaved " +
+            "WHERE guid=:guid AND is_processed=0")
+    suspend fun markFiscalRegistered(guid: String, state: Int, timeSaved: Long): Int
+
     @Transaction
     suspend fun save(document: Order): Boolean {
         if (update(document) == 0) {

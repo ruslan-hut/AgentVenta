@@ -54,8 +54,26 @@ data class Order(
     @ColumnInfo(name = "is_return") var isReturn: Int = 0,
     @ColumnInfo(name = "is_delivery") var isDelivery: Int = 0,
     @ColumnInfo(name = "is_processed") var isProcessed: Int = 0,
-    @ColumnInfo(name = "is_sent") var isSent: Int = 0
+    @ColumnInfo(name = "is_sent") var isSent: Int = 0,
+    @ColumnInfo(name = "fiscal_state") var fiscalState: Int = OrderFiscalState.NONE
 )
+
+/**
+ * Progress of fiscal registration. Local only, not uploaded. The receipt id is the
+ * order guid, so any state other than [NONE] freezes the order: its content must
+ * keep matching whatever the fiscal server holds under that id.
+ */
+object OrderFiscalState {
+    const val NONE = 0
+    // The receipt was sent and its outcome is not known yet.
+    const val PENDING = 1
+    const val REGISTERED = 2
+    // Terminal: the server refused the receipt and its id cannot be reused. The
+    // only way forward is a copy of the order, which gets a new id.
+    const val FAILED = 3
+}
+
+fun Order.isFiscalLocked(): Boolean = fiscalState != OrderFiscalState.NONE
 
 fun Order.isCash() : Boolean = paymentType == "CASH"
 

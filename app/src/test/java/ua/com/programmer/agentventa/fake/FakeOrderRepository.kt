@@ -238,6 +238,21 @@ open class FakeOrderRepository(
         // No-op in fake
     }
 
+    override suspend fun setFiscalState(guid: String, state: Int) {
+        val order = orders.value.firstOrNull { it.guid == guid } ?: return
+        updateDocument(order.copy(fiscalState = state))
+    }
+
+    override suspend fun markFiscalRegistered(guid: String) {
+        val order = orders.value.firstOrNull { it.guid == guid && it.isProcessed == 0 } ?: return
+        updateDocument(order.copy(fiscalState = OrderFiscalState.REGISTERED, isProcessed = 1))
+    }
+
+    override suspend fun copyContent(fromGuid: String, toGuid: String) {
+        val lines = (orderContent.value[fromGuid] ?: emptyList()).map { it.copy(orderGuid = toGuid) }
+        orderContent.value = orderContent.value + (toGuid to lines)
+    }
+
     // Test helper methods
 
     fun addOrder(order: Order) {

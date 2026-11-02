@@ -18,6 +18,8 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import ua.com.programmer.agentventa.R
 import ua.com.programmer.agentventa.data.local.entity.Client
+import ua.com.programmer.agentventa.data.local.entity.OrderFiscalState
+import ua.com.programmer.agentventa.data.local.entity.PaymentType
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.mockito.kotlin.doReturn
 import ua.com.programmer.agentventa.domain.usecase.order.EnableOrderEditUseCase
@@ -534,6 +536,79 @@ class OrderViewModelTest {
 
         // Assert
         assertThat(notEditable).isTrue()
+    }
+
+    // ========== Fiscal Lock Tests ==========
+
+    private fun kotlinx.coroutines.test.TestScope.openOrder(fiscalState: Int): String {
+        val order = TestFixtures.createOrder3Sent().copy(
+            isProcessed = 0,
+            isSent = 0,
+            isFiscal = 1,
+            paymentType = "CASH",
+            fiscalState = fiscalState,
+        )
+        orderRepository.addOrder(order)
+        viewModel.setCurrentDocument(order.guid)
+        advanceUntilIdle()
+        return order.guid
+    }
+
+    @Test
+    fun `order with an unknown receipt outcome cannot be changed`() = runTest {
+        val guid = openOrder(OrderFiscalState.PENDING)
+
+        viewModel.onPaymentTypeSelected(PaymentType(paymentType = "CARD", description = "", isFiscal = 0))
+        viewModel.onIsReturnClick(true)
+        var popped = false
+        viewModel.onProductClick(null) { popped = true }
+        advanceUntilIdle()
+
+        val order = orderRepository.getOrder(guid)!!
+        assertThat(viewModel.isNotEditable()).isTrue()
+        assertThat(order.paymentType).isEqualTo("CASH")
+        assertThat(order.isFiscal).isEqualTo(1)
+        assertThat(order.isReturn).isEqualTo(0)
+        assertThat(popped).isTrue()
+    }
+
+    @Test
+    fun `order with a refused receipt cannot be changed`() = runTest {
+        val guid = openOrder(OrderFiscalState.FAILED)
+
+        viewModel.onPaymentTypeSelected(PaymentType(paymentType = "CARD", description = "", isFiscal = 0))
+        advanceUntilIdle()
+
+        assertThat(viewModel.isNotEditable()).isTrue()
+        assertThat(viewModel.isFiscalFailed()).isTrue()
+        assertThat(orderRepository.getOrder(guid)!!.paymentType).isEqualTo("CASH")
+    }
+
+    @Test
+    fun `retrying a locked order goes straight to the fiscal service`() = runTest {
+        val guid = openOrder(OrderFiscalState.PENDING)
+        val before = orderRepository.getOrder(guid)
+
+        var sentGuid = ""
+        viewModel.prepareToSave { sentGuid = it }
+        advanceUntilIdle()
+
+        assertThat(sentGuid).isEqualTo(guid)
+        assertThat(orderRepository.getOrder(guid)).isEqualTo(before)
+    }
+
+    @Test
+    fun `saving a registered order keeps the state written by the fiscal service`() = runTest {
+        val guid = openOrder(OrderFiscalState.PENDING)
+        orderRepository.markFiscalRegistered(guid)
+
+        viewModel.saveRegisteredDocument()
+        advanceUntilIdle()
+
+        val order = orderRepository.getOrder(guid)!!
+        assertThat(order.isProcessed).isEqualTo(1)
+        assertThat(order.fiscalState).isEqualTo(OrderFiscalState.REGISTERED)
+        assertThat(viewModel.saveResultFlow.value).isTrue()
     }
 
     // ========== Barcode Scanning Tests ==========

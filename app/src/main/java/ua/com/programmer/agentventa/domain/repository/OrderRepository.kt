@@ -39,4 +39,7 @@ interface OrderRepository: DocumentRepository<Order> {
     suspend fun setClient(guid: String, client: Client)
     suspend fun getPreviousOrderContent(clientGuid: String): List<PreviousOrderContent>
     suspend fun recalculateContentPrices(orderGuid: String, priceType: String)
+    suspend fun setFiscalState(guid: String, state: Int)
+    suspend fun markFiscalRegistered(guid: String)
+    suspend fun copyContent(fromGuid: String, toGuid: String)
 }

@@ -32,6 +32,8 @@ import com.google.android.material.tabs.TabLayoutMediator
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import ua.com.programmer.agentventa.R
+import ua.com.programmer.agentventa.data.local.entity.Order
+import ua.com.programmer.agentventa.data.local.entity.OrderFiscalState
 import ua.com.programmer.agentventa.databinding.ModelActivityOrderBinding
 import ua.com.programmer.agentventa.extensions.fileExtension
 import ua.com.programmer.agentventa.presentation.features.fiscal.FiscalViewModel
@@ -50,6 +52,7 @@ class OrderFragment: Fragment(), MenuProvider {
     private val navigationArgs: OrderFragmentArgs by navArgs()
     private var _binding: ModelActivityOrderBinding? = null
     private val binding get() = _binding
+    private var pendingReceiptChecked = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -118,7 +121,10 @@ class OrderFragment: Fragment(), MenuProvider {
                 sharedModel.setPriceByCode(order.priceType)
             }
 
-            binding?.orderBottomMenu?.visibility = if (isProcessed) View.GONE else View.VISIBLE
+            showFiscalState(order)
+            binding?.orderBottomMenu?.visibility =
+                if (isProcessed || order.fiscalState == OrderFiscalState.FAILED) View.GONE else View.VISIBLE
+            checkPendingReceipt(order)
 
             // will run once if document has GUID an client is not already set
             viewModel.setClient(navigationArgs.clientGuid, sharedModel.options.setClientPrice)
@@ -192,9 +198,32 @@ class OrderFragment: Fragment(), MenuProvider {
         }
     }
 
+    private fun showFiscalState(order: Order) {
+        val message = when (order.fiscalState) {
+            OrderFiscalState.PENDING -> R.string.fiscal_state_pending
+            OrderFiscalState.FAILED -> R.string.fiscal_state_failed
+            else -> null
+        }
+        binding?.fiscalStatus?.apply {
+            visibility = if (message != null) View.VISIBLE else View.GONE
+            if (message != null) setText(message)
+        }
+        binding?.orderBottomMenu?.menu?.findItem(R.id.action_add_product)?.isVisible =
+            order.fiscalState == OrderFiscalState.NONE
+    }
+
+    // An order opened with an unknown outcome tries to learn it right away, once per
+    // screen. Without a cashier session the banner stays and Save is the way to retry.
+    private fun checkPendingReceipt(order: Order) {
+        if (order.fiscalState != OrderFiscalState.PENDING || pendingReceiptChecked) return
+        if (!fiscalModel.canCheckReceipt()) return
+        pendingReceiptChecked = true
+        fiscalModel.checkReceipt(order.guid)
+    }
+
     fun openProductList() {
         val orderGuid = viewModel.getGuid()
-        if (orderGuid.isEmpty()) return
+        if (orderGuid.isEmpty() || viewModel.isNotEditable()) return
         viewModel.setNavigatePage(1)
         val action = OrderFragmentDirections.actionOrderFragmentToProductListFragment(
             groupGuid = "",
@@ -249,7 +278,9 @@ class OrderFragment: Fragment(), MenuProvider {
                 receiptPreview()
             }
             R.id.delete_order -> {
-                if (viewModel.isFiscal()) return false
+                // A refused receipt registered nothing, and with its payment type locked
+                // this is the only way to clear the order off the list.
+                if (viewModel.isFiscal() && !viewModel.isFiscalFailed()) return false
                 AlertDialog.Builder(requireContext())
                     .setTitle(getString(R.string.delete_data))
                     .setMessage(getString(R.string.text_erase_data))
@@ -397,14 +428,28 @@ class OrderFragment: Fragment(), MenuProvider {
     private fun onFiscalServiceResult(result: OperationResult?) {
         val context = context ?: return
         result ?: return
+        // The LiveData outlives this screen and replays to the next one, while a fiscal
+        // call can finish after the user has moved on to another order. Each result is
+        // consumed once, and only by the order it belongs to.
+        fiscalModel.clearOperationResult()
+        if (result.orderGuid != viewModel.getGuid()) return
         if (result.success) {
             if (result.fileId.isNotBlank()) {
                 openFile(result.fileId)
-            }
-            if (result.receiptId.isNotBlank()) {
-                viewModel.saveDocument()
+            } else if (result.receiptId.isNotBlank()) {
+                if (result.message.isNotBlank()) {
+                    Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+                }
+                viewModel.saveRegisteredDocument()
+            } else {
+                Toast.makeText(
+                    context,
+                    result.message.ifBlank { getString(R.string.operation_successful) },
+                    Toast.LENGTH_LONG
+                ).show()
             }
         } else {
+            saveInProgress(false)
             val msg = "${getString(R.string.fiscal_service_error)}:\n${result.message}"
             AlertDialog.Builder(context)
                 .setTitle(getString(R.string.error))

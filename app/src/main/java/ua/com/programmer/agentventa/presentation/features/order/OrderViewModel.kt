@@ -19,6 +19,8 @@ import ua.com.programmer.agentventa.R
 import ua.com.programmer.agentventa.data.local.entity.LClient
 import ua.com.programmer.agentventa.data.local.entity.LProduct
 import ua.com.programmer.agentventa.data.local.entity.Order
+import ua.com.programmer.agentventa.data.local.entity.OrderFiscalState
+import ua.com.programmer.agentventa.data.local.entity.isFiscalLocked
 import ua.com.programmer.agentventa.data.local.entity.LOrderContent
 import ua.com.programmer.agentventa.data.local.entity.PaymentType
 import ua.com.programmer.agentventa.data.local.entity.PreviousOrderContent
@@ -116,7 +118,7 @@ class OrderViewModel @Inject constructor(
     }
 
     fun copySelectedProducts(items: List<PreviousOrderContent>, onComplete: (Boolean) -> Unit) {
-        if (items.isEmpty()) return onComplete(false)
+        if (items.isEmpty() || isNotEditable()) return onComplete(false)
         viewModelScope.launch {
             withContext(ioDispatcher) {
                 items.forEach { item ->
@@ -146,7 +148,7 @@ class OrderViewModel @Inject constructor(
         }
     }
 
-    override fun isNotEditable(): Boolean = order.isProcessed > 0
+    override fun isNotEditable(): Boolean = order.isProcessed > 0 || order.isFiscalLocked()
 
     override fun onEditNotes(notes: String) {
         updateDocument(order.copy(notes = notes))
@@ -173,6 +175,7 @@ class OrderViewModel @Inject constructor(
     }
 
     fun onClientClick(client: LClient, setClientPrice: Boolean, popUp: () -> Unit) {
+        if (isNotEditable()) return popUp()
         val orderGuid = order.guid
         viewModelScope.launch {
             val currentOrder = orderRepository.getOrder(orderGuid) ?: return@launch
@@ -217,7 +220,7 @@ class OrderViewModel @Inject constructor(
     }
 
     fun onProductClick(product: LProduct?, popUp: () -> Unit) {
-        if (order.isProcessed == 1) return popUp()
+        if (isNotEditable()) return popUp()
         if (product == null) return
 
         val orderGuid = order.guid
@@ -248,6 +251,7 @@ class OrderViewModel @Inject constructor(
     }
 
     fun onPriceTypeSelected(code: String, description: String) {
+        if (isNotEditable()) return
         _selectedPriceType.value = description
         selectedPriceCode = code
         if (order.priceType != code) {
@@ -256,12 +260,14 @@ class OrderViewModel @Inject constructor(
     }
 
     fun onPaymentTypeSelected(type: PaymentType) {
+        if (isNotEditable()) return
         if (order.paymentType != type.paymentType) {
             updateDocument(order.copy(paymentType = type.paymentType, isFiscal = type.isFiscal))
         }
     }
 
     fun onIsReturnClick(isChecked: Boolean) {
+        if (isNotEditable()) return
         val isReturn = if (isChecked) 1 else 0
         if (order.isReturn != isReturn) {
             updateDocument(order.copy(isReturn = isReturn))
@@ -280,7 +286,22 @@ class OrderViewModel @Inject constructor(
         updateDocumentWithResult(updated)
     }
 
+    /**
+     * Reports the outcome of a registered receipt to the screen. Reads the row first: the
+     * fiscal service has just written it, and [order] may not have caught up yet.
+     */
+    fun saveRegisteredDocument() {
+        viewModelScope.launch {
+            val current = withContext(ioDispatcher) { orderRepository.getOrder(order.guid) } ?: return@launch
+            updateDocumentWithResult(
+                markAsProcessed(current).copy(fiscalState = OrderFiscalState.REGISTERED)
+            )
+        }
+    }
+
     fun prepareToSave(continueFiscal: (orderGuid: String) -> Unit) {
+        // Retrying a locked order: its totals were fixed when the receipt was sent.
+        if (order.isFiscalLocked()) return continueFiscal(order.guid)
         viewModelScope.launch {
             val orderGuid = order.guid
             val totals = orderRepository.getDocumentTotals(orderGuid)
@@ -299,6 +320,8 @@ class OrderViewModel @Inject constructor(
     }
 
     fun isFiscal() = order.isFiscal == 1
+
+    fun isFiscalFailed() = order.fiscalState == OrderFiscalState.FAILED
 
     fun getCompanyGuid() = order.companyGuid
 

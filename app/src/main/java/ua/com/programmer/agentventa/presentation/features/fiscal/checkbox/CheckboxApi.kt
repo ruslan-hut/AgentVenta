@@ -1,6 +1,7 @@
 package ua.com.programmer.agentventa.presentation.features.fiscal.checkbox
 
 import okhttp3.ResponseBody
+import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
@@ -19,8 +20,10 @@ interface CheckboxApi {
     @GET("api/v1/cash-registers/info")
     suspend fun checkStatus(): Map<String,Any>?
 
+    // A Response, because the body is empty when the cashier has no shift, which Retrofit
+    // reports as an exception for a suspend function returning the body directly.
     @GET("api/v1/cashier/shift")
-    suspend fun getCashierShift(): Map<String,Any>?
+    suspend fun getCashierShift(): Response<Map<String,Any>>
 
     @GET("api/v1/shifts/{id}")
     suspend fun getShift(@Path("id") id: String): Map<String,Any>?

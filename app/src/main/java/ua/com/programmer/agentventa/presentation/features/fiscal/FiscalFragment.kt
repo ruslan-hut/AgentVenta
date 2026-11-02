@@ -182,6 +182,13 @@ class FiscalFragment: Fragment(), MenuProvider {
             if (result.fileId.isNotEmpty()) {
                 openReportFile(result.fileId)
             } else if (result.receiptId.isNotEmpty()) {
+                // Registered: said now, so a failed download of the copy below cannot
+                // read as a failed operation and prompt the cashier to repeat it.
+                Toast.makeText(
+                    context,
+                    result.message.ifBlank { getString(R.string.operation_successful) },
+                    Toast.LENGTH_LONG
+                ).show()
                 viewModel.getReceipt(result.receiptId)
             } else {
                 Toast.makeText(context, R.string.operation_successful, Toast.LENGTH_SHORT).show()

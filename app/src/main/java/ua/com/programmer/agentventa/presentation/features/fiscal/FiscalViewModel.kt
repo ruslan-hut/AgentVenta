@@ -5,11 +5,13 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ua.com.programmer.agentventa.R
 import ua.com.programmer.agentventa.data.local.entity.UserAccount
+import ua.com.programmer.agentventa.infrastructure.config.CachingDns
 import ua.com.programmer.agentventa.presentation.features.fiscal.checkbox.Checkbox
 import ua.com.programmer.agentventa.infrastructure.logger.Logger
 import ua.com.programmer.agentventa.domain.repository.OrderRepository
@@ -28,6 +30,7 @@ class FiscalViewModel @Inject constructor(
     private val userAccountRepository: UserAccountRepository,
     private val orderRepository: OrderRepository,
     private val preferences: SharedPreferences,
+    private val cachingDns: CachingDns,
     private val logger: Logger
 ): ViewModel() {
 
@@ -86,7 +89,7 @@ class FiscalViewModel @Inject constructor(
         val id = fiscalService?.serviceId ?: ""
         if (id != userOptions.fiscalProvider) {
             fiscalService = when (userOptions.fiscalProvider) {
-                Constants.FISCAL_PROVIDER_CHECKBOX -> Checkbox(orderRepository)
+                Constants.FISCAL_PROVIDER_CHECKBOX -> Checkbox(orderRepository, preferences, cachingDns)
                 else -> null
             }
         }
@@ -95,6 +98,8 @@ class FiscalViewModel @Inject constructor(
     }
 
     fun isNotReady() = fiscalService == null
+
+    fun canCheckReceipt() = fiscalService != null && isLoading.value != true && state.value?.authorized == true
 
     fun onCashierLogin() {
         callService(FiscalService::cashierLogin) {
@@ -134,7 +139,14 @@ class FiscalViewModel @Inject constructor(
 
     fun createReceipt(orderGuid: String) {
         fiscalOptions = fiscalOptions.copy(orderGuid = orderGuid)
-        callService(FiscalService::createReceipt){
+        callService(FiscalService::createReceipt, orderGuid){
+            operationResult.value = it
+        }
+    }
+
+    fun checkReceipt(orderGuid: String) {
+        fiscalOptions = fiscalOptions.copy(orderGuid = orderGuid)
+        callService(FiscalService::checkReceipt, orderGuid){
             operationResult.value = it
         }
     }
@@ -148,40 +160,54 @@ class FiscalViewModel @Inject constructor(
 
     fun getReceipt(orderGuid: String) {
         fiscalOptions = fiscalOptions.copy(orderGuid = orderGuid)
-        callService(FiscalService::getReceipt){
+        callService(FiscalService::getReceipt, orderGuid){
             operationResult.value = it
         }
     }
 
     fun getReceiptText(orderGuid: String) {
         fiscalOptions = fiscalOptions.copy(orderGuid = orderGuid)
-        callService(FiscalService::getReceiptText){
+        callService(FiscalService::getReceiptText, orderGuid){
             operationResult.value = it
         }
     }
 
-    private fun callService(action: KSuspendFunction2<FiscalService, FiscalOptions, OperationResult>, onResult: (OperationResult) -> Unit = {}) {
-        if (isLoading.value == true) return
+    private fun callService(
+        action: KSuspendFunction2<FiscalService, FiscalOptions, OperationResult>,
+        orderGuid: String = "",
+        onResult: (OperationResult) -> Unit = {}
+    ) {
+        if (isLoading.value == true) {
+            onResult(OperationResult(false, resourceProvider.getString(R.string.fiscal_service_busy), orderGuid = orderGuid))
+            return
+        }
         if (fiscalService == null) {
-            onResult(OperationResult(false, resourceProvider.getString(R.string.fiscal_service_not_connected)))
+            onResult(OperationResult(false, resourceProvider.getString(R.string.fiscal_service_not_connected), orderGuid = orderGuid))
             return
         }
         isLoading.value = true
         viewModelScope.launch{
             var actionResult = OperationResult(false, resourceProvider.getString(R.string.fiscal_request_failed))
-            withContext(Dispatchers.IO) {
-                fiscalService?.let {service ->
-                    val initResult = service.init(fiscalOptions)
-                    actionResult = if (initResult.success) {
-                        action(service, fiscalOptions)
-                    } else {
-                        initResult
+            try {
+                withContext(Dispatchers.IO) {
+                    fiscalService?.let {service ->
+                        val initResult = service.init(fiscalOptions)
+                        actionResult = if (initResult.success) {
+                            action(service, fiscalOptions)
+                        } else {
+                            initResult
+                        }
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                actionResult = OperationResult(false, "${resourceProvider.getString(R.string.fiscal_request_failed)}: ${e.message}")
             }
             if (!actionResult.success) {
-                logger.w("AV-Fiscal", actionResult.message)
+                logger.w("AV-Fiscal", "${action.name} $orderGuid: ${actionResult.message}")
             }
+            actionResult = actionResult.copy(orderGuid = orderGuid)
             state.value = fiscalService?.currentState() ?: FiscalState()
             isLoading.value = false
             withContext(Dispatchers.Main) {
