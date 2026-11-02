@@ -285,7 +285,7 @@ values read-only in the same groups.
 | write | boolean | Write permissions enabled |
 | differentialUpdates | boolean | Supports differential data sync |
 | sendPushToken | boolean | Send push notification token |
-| debugLogsEnabled | boolean | Upload device debug logs to the relay |
+| debugLogsEnabled | boolean | Upload device debug logs to the relay (`POST /api/v1/device/logs`), for either connection mode. Takes effect when the device receives the options: on the next manual sync (`GET check`) in direct-1C mode, on the next pull (up to 15 min) in relay mode. Logs written before that are not collected |
 | watchList | string | Observable device list with userID and name. Parsed with `getString`, so a JSON array arrives stringified — send a string |
 
 **General**

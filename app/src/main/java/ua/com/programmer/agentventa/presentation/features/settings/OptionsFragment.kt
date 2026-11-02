@@ -29,6 +29,7 @@ class OptionsFragment: PreferenceFragmentCompat() {
                 addCheckBox(R.string.option_title_printing, options.printingEnabled)
                 addText(R.string.option_title_currency, options.currency, notSet)
                 addCheckBox(R.string.option_title_differential_updates, options.differentialUpdates)
+                addCheckBox(R.string.pref_title_debug_logs, options.debugLogsEnabled)
             }
 
             // Orders

@@ -1,6 +1,7 @@
 package ua.com.programmer.agentventa.infrastructure.logger
 
 import android.content.SharedPreferences
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -9,6 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import ua.com.programmer.agentventa.domain.repository.UserAccountRepository
 import ua.com.programmer.agentventa.presentation.features.settings.UserOptionsBuilder
 import ua.com.programmer.agentventa.utility.Constants
@@ -42,6 +44,8 @@ class DebugLogToggle @Inject constructor(
 
     @Volatile private var currentRemoteFlag: Boolean = false
 
+    private val initialized = CompletableDeferred<Unit>()
+
     init {
         prefs.registerOnSharedPreferenceChangeListener(prefListener)
         scope.launch {
@@ -49,11 +53,21 @@ class DebugLogToggle @Inject constructor(
                 val remote = UserOptionsBuilder.build(account).debugLogsEnabled
                 currentRemoteFlag = remote
                 recomputeFromAccount(remote)
+                initialized.complete(Unit)
             }
         }
     }
 
     fun isEnabled(): Boolean = _enabled.value
+
+    /**
+     * Suspends until the server flag has been read from the database. Until then
+     * [isEnabled] reflects only the local flag, which is wrong for a cold-started
+     * process that has server-enabled logging.
+     */
+    suspend fun awaitInitialized() {
+        withTimeoutOrNull(INIT_TIMEOUT_MS) { initialized.await() }
+    }
 
     private fun forceFlag(): Boolean =
         prefs.getBoolean(Constants.PREF_DEBUG_LOGS_FORCE_ENABLED, false)
@@ -61,5 +75,9 @@ class DebugLogToggle @Inject constructor(
     private fun recomputeFromAccount(remote: Boolean) {
         val effective = forceFlag() || remote
         if (_enabled.value != effective) _enabled.value = effective
+    }
+
+    private companion object {
+        const val INIT_TIMEOUT_MS = 5_000L
     }
 }

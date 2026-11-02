@@ -2,24 +2,26 @@ package ua.com.programmer.agentventa.infrastructure.logger
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import retrofit2.HttpException
 import ua.com.programmer.agentventa.BuildConfig
 import ua.com.programmer.agentventa.data.local.entity.DebugLogEntry
 import ua.com.programmer.agentventa.data.remote.api.DebugLogApi
 import ua.com.programmer.agentventa.data.remote.dto.DebugLogEntryDto
 import ua.com.programmer.agentventa.data.remote.dto.DebugLogUploadDto
 import ua.com.programmer.agentventa.domain.repository.DebugLogRepository
+import ua.com.programmer.agentventa.domain.repository.LogRepository
 import ua.com.programmer.agentventa.domain.repository.UserAccountRepository
 import ua.com.programmer.agentventa.infrastructure.config.ApiKeyProvider
 import ua.com.programmer.agentventa.utility.Constants
@@ -28,22 +30,25 @@ import javax.inject.Singleton
 
 /**
  * Drains [DebugLogRepository] into the relay server's `/api/v1/device/logs`
- * endpoint over plain HTTP — independent of the WebSocket so it still works
- * (and is useful) when WS is broken.
+ * endpoint over plain HTTP. The same path serves direct-1C and relay accounts:
+ * only the way [DebugLogToggle] learns the option differs between them.
  *
  * Lifecycle:
  *   - [start] is called from [ua.com.programmer.agentventa.presentation.main.AgentApplication.onCreate].
  *     It is idempotent.
- *   - The drain loop wakes on three signals (merged): the [RemoteLogTickle] from
- *     [RemoteLogSink], a [DebugLogToggle] flip from off→on, and explicit
- *     [flushNow] requests from the periodic [RemoteLogFlushWorker].
+ *   - The drain loop wakes on two signals (merged and conflated): the
+ *     [RemoteLogTickle] from [RemoteLogSink] and a [DebugLogToggle] flip from
+ *     off→on. It handles one signal at a time, so a log line written during an
+ *     upload never cancels that upload; it only schedules one more pass.
+ *   - [flushNow] is a single pass for the periodic [RemoteLogFlushWorker].
  *   - When the toggle is off, no work happens; pending rows stay in the table
  *     until the toggle is flipped on (or until the ring-buffer cap evicts them).
  *
  * Backoff:
- *   - Transient failure: 5s → 10s → 30s → 60s → 5min cap, until success.
- *   - 4xx (except 429): drop the batch (mark as sent) — avoids a permanent jam
- *     on a bad row.
+ *   - Transient failure, 401, 403, 404, 408, 429: keep the rows and retry after
+ *     5s → 10s → 30s → 60s → 5min cap, until success.
+ *   - Other 4xx: drop the batch (mark as sent) — avoids a permanent jam on a
+ *     bad row.
  */
 @Singleton
 class RemoteLogUploader @Inject constructor(
@@ -53,10 +58,10 @@ class RemoteLogUploader @Inject constructor(
     private val api: DebugLogApi,
     private val userAccountRepository: UserAccountRepository,
     private val apiKeyProvider: ApiKeyProvider,
+    private val logRepository: LogRepository,
 ) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val flushSignals = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     private val drainMutex = Mutex()
     private var loopJob: Job? = null
 
@@ -65,91 +70,111 @@ class RemoteLogUploader @Inject constructor(
     fun start() {
         if (loopJob?.isActive == true) return
         loopJob = scope.launch {
-            // React to: tickle from sink, toggle flip, explicit flush requests.
-            // collectLatest restarts on every emission so a long delay is
-            // interrupted by a new signal — exactly what we want for debouncing.
             merge(
                 tickle.asFlow(),
-                toggle.enabled.let { flow ->
-                    kotlinx.coroutines.flow.flow {
-                        flow.collect { if (it) emit(Unit) }
-                    }
-                },
-                flushSignals,
-            ).collectLatest {
-                if (!toggle.isEnabled()) return@collectLatest
+                toggle.enabled.filter { it }.map { },
+            ).conflate().collect {
+                // The delay groups a burst of log lines into one POST.
                 delay(Constants.DEBUG_LOG_DEBOUNCE_MS)
-                drainAll()
+                try {
+                    drainWithBackoff()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Diagnostics must not take the app down. Rows stay in the
+                    // table and the next signal tries again.
+                }
             }
         }
     }
 
+    /**
+     * One upload pass that gives up on the first transient failure; the worker's
+     * next periodic run is the retry. Waits for the toggle's first read because
+     * this usually runs right after a cold process start.
+     */
     suspend fun flushNow() {
-        flushSignals.emit(Unit)
-        drainAll()
+        toggle.awaitInitialized()
+        drainOnce()
     }
 
-    private suspend fun drainAll() = drainMutex.withLock {
-        if (!toggle.isEnabled()) return
-        if (!apiKeyProvider.hasBackendHost() || !apiKeyProvider.hasWebSocketApiKey()) return
+    private suspend fun drainWithBackoff() {
+        while (!drainOnce()) {
+            backoffMs = nextBackoff(backoffMs)
+            delay(backoffMs)
+        }
+    }
 
-        while (toggle.isEnabled()) {
-            val batch = repository.pending(Constants.DEBUG_LOG_BATCH_LIMIT)
-            if (batch.isEmpty()) {
-                backoffMs = 0L
-                return
-            }
+    /**
+     * Uploads batches until the queue is empty or the toggle turns off.
+     *
+     * @return false if a transient failure stopped the pass. The mutex is
+     * released at that point, so a backoff delay never blocks [flushNow].
+     */
+    private suspend fun drainOnce(): Boolean {
+        drainMutex.withLock {
+            if (!apiKeyProvider.hasBackendHost() || !apiKeyProvider.hasWebSocketApiKey()) return true
 
-            val account = userAccountRepository.getCurrent()
-            if (account == null || account.guid.isBlank()) {
-                // No identity → cannot authenticate. Stop trying until next
-                // signal; account changes will trigger toggle re-evaluation.
-                return
-            }
+            while (toggle.isEnabled()) {
+                val batch = repository.pending(Constants.DEBUG_LOG_BATCH_LIMIT)
+                if (batch.isEmpty()) return true
 
-            val payload = buildPayload(batch, account.guid, account.description)
-            val authHeader = "Bearer ${apiKeyProvider.webSocketApiKey}:${account.guid}"
+                // No identity → cannot authenticate. Stop trying until next signal.
+                val account = userAccountRepository.getCurrent()
+                if (account == null || account.guid.isBlank()) return true
 
-            val outcome = try {
-                val response = api.uploadLogs(authHeader, payload)
-                when {
-                    response.isSuccessful -> Outcome.Success
-                    response.code() == 429 -> Outcome.RetryLater
-                    response.code() in 400..499 -> Outcome.DropBatch(response.code())
-                    else -> Outcome.RetryLater
-                }
-            } catch (e: HttpException) {
-                if (e.code() in 400..499 && e.code() != 429) Outcome.DropBatch(e.code())
-                else Outcome.RetryLater
-            } catch (_: Throwable) {
-                Outcome.RetryLater
-            }
+                val payload = buildPayload(batch, account.guid, account.description)
+                // The payload is a prefix of the batch; rows trimmed by the size
+                // budget are not touched and ship in the next pass.
+                val ids = batch.take(payload.entries.size).map { it.id }
 
-            when (outcome) {
-                Outcome.Success -> {
-                    repository.markSent(batch.map { it.id })
-                    repository.clearSent() // keep DB tidy; rows are now redundant
-                    backoffMs = 0L
-                    // loop again to catch up if more pending exists
-                }
-                is Outcome.DropBatch -> {
-                    // Poison: mark as sent so we don't loop on the same broken
-                    // payload forever. The 4xx itself is a useful signal already
-                    // observable in the local user-visible log.
-                    repository.markSent(batch.map { it.id })
-                    repository.clearSent()
-                    backoffMs = 0L
-                }
-                Outcome.RetryLater -> {
-                    repository.bumpAttempts(batch.map { it.id })
-                    backoffMs = nextBackoff(backoffMs)
-                    delay(backoffMs)
-                    // loop again — collectLatest does not interrupt drainAll
-                    // once entered (we hold the mutex), but a new signal emitted
-                    // during the delay will queue another drain.
+                when (val outcome = upload(account.guid, payload)) {
+                    Outcome.Success -> {
+                        repository.markSent(ids)
+                        repository.clearSent() // keep DB tidy; rows are now redundant
+                        if (backoffMs > 0L) note("D", "Upload resumed")
+                        backoffMs = 0L
+                    }
+                    is Outcome.DropBatch -> {
+                        // Poison: mark as sent so we don't loop on the same broken
+                        // payload forever.
+                        repository.markSent(ids)
+                        repository.clearSent()
+                        note("W", "Dropped ${ids.size} entries: HTTP ${outcome.code}")
+                        backoffMs = 0L
+                    }
+                    is Outcome.RetryLater -> {
+                        repository.bumpAttempts(ids)
+                        if (backoffMs == 0L) note("W", "Upload failed: ${outcome.reason}")
+                        return false
+                    }
                 }
             }
         }
+        return true
+    }
+
+    private suspend fun upload(deviceUuid: String, payload: DebugLogUploadDto): Outcome {
+        val authHeader = "Bearer ${apiKeyProvider.webSocketApiKey}:$deviceUuid"
+        return try {
+            val response = api.uploadLogs(authHeader, payload)
+            when {
+                response.isSuccessful -> Outcome.Success
+                response.code() in KEEP_ROWS_CODES -> Outcome.RetryLater("HTTP ${response.code()}")
+                response.code() in 400..499 -> Outcome.DropBatch(response.code())
+                else -> Outcome.RetryLater("HTTP ${response.code()}")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Outcome.RetryLater(e.toString())
+        }
+    }
+
+    // Goes to the user-visible log only. Logger would feed the line back into
+    // the remote sink, and a failing upload would then generate its own traffic.
+    private suspend fun note(level: String, message: String) {
+        logRepository.log(level, LOG_TAG, message)
     }
 
     private fun buildPayload(
@@ -204,7 +229,16 @@ class RemoteLogUploader @Inject constructor(
 
     private sealed interface Outcome {
         data object Success : Outcome
-        data object RetryLater : Outcome
+        data class RetryLater(val reason: String) : Outcome
         data class DropBatch(val code: Int) : Outcome
+    }
+
+    private companion object {
+        const val LOG_TAG = "AV-RemoteLog"
+
+        // Says nothing about the rows themselves: a rotated API key or a server
+        // rollout must not cost us the logs we were asked to collect. The
+        // ring-buffer cap in DebugLogRepositoryImpl bounds what we keep.
+        val KEEP_ROWS_CODES = setOf(401, 403, 404, 408, 429)
     }
 }
