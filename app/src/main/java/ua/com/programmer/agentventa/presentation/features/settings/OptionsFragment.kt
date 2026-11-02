@@ -10,6 +10,7 @@ import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceScreen
 import dagger.hilt.android.AndroidEntryPoint
 import ua.com.programmer.agentventa.R
+import ua.com.programmer.agentventa.extensions.maskedPin
 
 @AndroidEntryPoint
 class OptionsFragment: PreferenceFragmentCompat() {
@@ -75,7 +76,7 @@ class OptionsFragment: PreferenceFragmentCompat() {
                 screen.addCategory(R.string.option_category_fiscal) {
                     addText(R.string.option_title_fiscal_provider, options.fiscalProvider, notSet)
                     addText(R.string.option_title_fiscal_number, options.fiscalNumber, notSet)
-                    addText(R.string.option_title_fiscal_cashier, options.fiscalCashier, notSet)
+                    addText(R.string.option_title_fiscal_cashier, options.fiscalCashier.maskedPin(), notSet)
                     addText(R.string.option_title_fiscal_device_id, options.fiscalDeviceId, notSet)
                 }
             }

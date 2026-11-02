@@ -186,6 +186,17 @@ class SharedViewModelTest {
     // ========================================
 
     @Test
+    fun `closing document screen is not current once the next one has opened`() {
+        val closing = viewModel.attachDocumentScreen()
+        assertThat(viewModel.isCurrentDocumentScreen(closing)).isTrue()
+
+        val opened = viewModel.attachDocumentScreen()
+
+        assertThat(viewModel.isCurrentDocumentScreen(closing)).isFalse()
+        assertThat(viewModel.isCurrentDocumentScreen(opened)).isTrue()
+    }
+
+    @Test
     fun `initial account state has empty GUID`() = runTest {
         viewModel.currentAccountFlow.test {
             val account = awaitItem()

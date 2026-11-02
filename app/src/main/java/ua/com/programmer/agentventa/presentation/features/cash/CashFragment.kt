@@ -34,6 +34,7 @@ class CashFragment: Fragment(), MenuProvider {
     private val navigationArgs: CashFragmentArgs by navArgs()
     private var _binding: CashFragmentBinding? = null
     private val binding get() = _binding!!
+    private var screenToken = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,6 +85,7 @@ class CashFragment: Fragment(), MenuProvider {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        screenToken = sharedModel.attachDocumentScreen()
         viewModel.document.observe(this.viewLifecycleOwner) {
             val options = sharedModel.options
             binding.apply {
@@ -201,8 +203,10 @@ class CashFragment: Fragment(), MenuProvider {
     }
 
     override fun onDestroy() {
-        sharedModel.clearActions()
-        viewModel.onDestroy()
+        if (sharedModel.isCurrentDocumentScreen(screenToken)) {
+            sharedModel.clearActions()
+            viewModel.onDestroy()
+        }
 
         _binding = null
         super.onDestroy()

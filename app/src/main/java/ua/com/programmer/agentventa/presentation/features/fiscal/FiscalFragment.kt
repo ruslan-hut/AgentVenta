@@ -26,6 +26,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import ua.com.programmer.agentventa.R
 import ua.com.programmer.agentventa.databinding.FiscalFragmentBinding
 import ua.com.programmer.agentventa.extensions.fileExtension
+import ua.com.programmer.agentventa.extensions.maskedPin
 import ua.com.programmer.agentventa.extensions.toInt100
 import ua.com.programmer.agentventa.infrastructure.printer.PrinterViewModel
 import ua.com.programmer.agentventa.presentation.common.viewmodel.SharedViewModel
@@ -163,7 +164,7 @@ class FiscalFragment: Fragment(), MenuProvider {
         }
 
         binding.tvFiscalServiceProvider.text = viewModel.fiscalOptions.provider
-        binding.tvCashier.text = viewModel.fiscalOptions.cashier
+        binding.tvCashier.text = viewModel.fiscalOptions.cashier.maskedPin()
     }
 
     override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {

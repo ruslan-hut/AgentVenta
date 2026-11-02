@@ -89,7 +89,12 @@ class FiscalViewModel @Inject constructor(
         val id = fiscalService?.serviceId ?: ""
         if (id != userOptions.fiscalProvider) {
             fiscalService = when (userOptions.fiscalProvider) {
-                Constants.FISCAL_PROVIDER_CHECKBOX -> Checkbox(orderRepository, preferences, cachingDns)
+                Constants.FISCAL_PROVIDER_CHECKBOX -> Checkbox(
+                    orderRepository,
+                    preferences,
+                    cachingDns,
+                    logNetworkError = { logger.w("AV-Fiscal", it) },
+                )
                 else -> null
             }
         }

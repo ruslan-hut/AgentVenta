@@ -65,6 +65,8 @@ class SharedViewModel @Inject constructor(
     val currentAccount: androidx.lifecycle.LiveData<UserAccount> = _currentAccount.asLiveData()
 
     val options: UserOptions get() = accountStateManager.options.value
+
+    private var documentScreen = 0
     val priceTypes: List<PriceType> get() = accountStateManager.priceTypes.value
     val paymentTypes: List<PaymentType> get() = accountStateManager.paymentTypes.value
 
@@ -189,6 +191,15 @@ class SharedViewModel @Inject constructor(
     fun getPriceTypeCode(description: String): String = accountStateManager.getPriceTypeCode(description)
     fun getPriceDescription(code: String): String = accountStateManager.getPriceDescription(code)
     fun getPaymentType(description: String): PaymentType = accountStateManager.getPaymentType(description)
+
+    /**
+     * Document screens share the state below, and a closing screen is destroyed only when
+     * its exit transition ends, by which time the next one may already be open. A screen
+     * takes a token when its view is created and cleans up only while the token is current.
+     */
+    fun attachDocumentScreen(): Int = ++documentScreen
+
+    fun isCurrentDocumentScreen(token: Int): Boolean = token == documentScreen
 
     fun clearActions() {
         setDocumentGuid()

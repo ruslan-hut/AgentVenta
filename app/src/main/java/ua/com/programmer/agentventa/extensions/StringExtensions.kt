@@ -27,9 +27,17 @@ fun String.round(digits: Int): String {
     }
 }
 
+/** For showing a PIN: enough of it to tell which one is set, not enough to use it. */
+fun String.maskedPin(): String = when {
+    isEmpty() -> ""
+    length > 4 -> "••••" + takeLast(4)
+    else -> "••••"
+}
+
 fun String.toInt100(): Int {
     return try {
-        (this.toDouble() * 100).toInt()
+        // Rounded, not truncated: 19.99 * 100 is 1998.9999... as a Double.
+        this.toDouble().roundToInt(100)
     } catch (e: Exception) {
         0
     }

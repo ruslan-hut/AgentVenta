@@ -53,6 +53,7 @@ class OrderFragment: Fragment(), MenuProvider {
     private var _binding: ModelActivityOrderBinding? = null
     private val binding get() = _binding
     private var pendingReceiptChecked = false
+    private var screenToken = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -79,6 +80,7 @@ class OrderFragment: Fragment(), MenuProvider {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        screenToken = sharedModel.attachDocumentScreen()
 
         val adapter = OrderViewPagerAdapter(this)
 
@@ -535,9 +537,11 @@ class OrderFragment: Fragment(), MenuProvider {
 
     override fun onDestroy() {
         super.onDestroy()
-        fiscalModel.clearOperationResult()
-        sharedModel.clearActions()
-        viewModel.onDestroy()
+        if (sharedModel.isCurrentDocumentScreen(screenToken)) {
+            fiscalModel.clearOperationResult()
+            sharedModel.clearActions()
+            viewModel.onDestroy()
+        }
         _binding = null
     }
 }

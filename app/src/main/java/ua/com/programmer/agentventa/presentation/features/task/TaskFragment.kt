@@ -31,6 +31,7 @@ class TaskFragment: Fragment(), MenuProvider {
     private val navigationArgs: TaskFragmentArgs by navArgs()
     private var _binding: TaskFragmentBinding? = null
     private val binding get() = _binding!!
+    private var screenToken = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -85,6 +86,7 @@ class TaskFragment: Fragment(), MenuProvider {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        screenToken = sharedModel.attachDocumentScreen()
         binding.fabSave.setOnClickListener { saveDocument() }
         viewModel.document.observe(viewLifecycleOwner) {
             binding.apply {
@@ -123,8 +125,10 @@ class TaskFragment: Fragment(), MenuProvider {
     }
 
     override fun onDestroy() {
-        sharedModel.clearActions()
-        viewModel.onDestroy()
+        if (sharedModel.isCurrentDocumentScreen(screenToken)) {
+            sharedModel.clearActions()
+            viewModel.onDestroy()
+        }
         _binding = null
         super.onDestroy()
     }

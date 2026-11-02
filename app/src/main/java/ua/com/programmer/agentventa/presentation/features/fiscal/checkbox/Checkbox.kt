@@ -23,11 +23,30 @@ import ua.com.programmer.agentventa.domain.repository.OrderRepository
 import ua.com.programmer.agentventa.utility.Constants
 import ua.com.programmer.agentventa.utility.XMap
 import java.io.File
+import java.io.IOException
 import java.net.ProtocolException
 import java.net.SocketTimeoutException
+import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+
+/**
+ * Server time such as 2026-11-02T15:52:52.811674+00:00, shown in the device's time zone.
+ * SimpleDateFormat because java.time needs API 26 and this app has no desugaring. It cannot
+ * read microseconds, so the fraction goes first.
+ */
+internal fun toLocalDateTime(date: String, zone: TimeZone = TimeZone.getDefault()): String {
+    if (date.length < 19) return ""
+    return try {
+        val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US)
+        val moment = parser.parse(date.replace(Regex("\\.\\d+"), ""))
+        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply { timeZone = zone }.format(moment!!)
+    } catch (_: Exception) {
+        date.replace("T", " ").substring(0, 19)
+    }
+}
 
 /**
  * Checkbox PRRO client. The rule behind the error handling: only an explicit answer
@@ -46,6 +65,7 @@ class Checkbox(
     private val baseUrl: String = "https://api.checkbox.in.ua/",
     private val pollIntervalMs: Long = 1_000L,
     private val pollTimeoutMs: Long = 90_000L,
+    private val logNetworkError: (String) -> Unit = {},
     private val reportRejectedReceipt: (receipt: String, message: String) -> Unit = { receipt, message ->
         val crashlytics = FirebaseCrashlytics.getInstance()
         crashlytics.log("Receipt: $receipt")
@@ -192,7 +212,7 @@ class Checkbox(
 
     private fun applyShift(shift: XMap) {
         shiftId = if (shift.text("status") == SHIFT_OPENED) shift.text("id") else ""
-        shiftOpenedAt = convertDate(shift.text("opened_at"))
+        shiftOpenedAt = toLocalDateTime(shift.text("opened_at"))
     }
 
     // Polls until the shift leaves its in-progress statuses. A failed poll is not an
@@ -533,6 +553,8 @@ class Checkbox(
             OperationResult(true, fileId = fileName)
         } catch (e: CancellationException) {
             throw e
+        } catch (e: IOException) {
+            OperationResult(false, "$errorPrefix ${noConnection(e).message}")
         } catch (e: Exception) {
             OperationResult(false, "$errorPrefix ${e.message}")
         }
@@ -548,7 +570,7 @@ class Checkbox(
             }
             if (!partial.renameTo(file)) {
                 partial.delete()
-                throw java.io.IOException("Файл не збережено")
+                throw IllegalStateException("Файл не збережено")
             }
         }
     }
@@ -577,13 +599,17 @@ class Checkbox(
             if (e.message?.contains("HTTP 205") == true) {
                 ApiResult.Ok(XMap(emptyMap<String, Any>()))
             } else {
-                ApiResult.NetworkError("$NO_CONNECTION. ${e.message}")
+                noConnection(e)
             }
-        } catch (_: SocketTimeoutException) {
-            ApiResult.NetworkError("Таймаут з'єднання з сервером фіскалізації")
         } catch (e: Exception) {
-            ApiResult.NetworkError("$NO_CONNECTION. ${e.message}")
+            noConnection(e)
         }
+    }
+
+    // The cashier gets a plain message; hosts and exception text go to the log.
+    private fun noConnection(e: Exception): ApiResult.NetworkError {
+        logNetworkError(e.toString())
+        return ApiResult.NetworkError(if (e is SocketTimeoutException) TIMEOUT else NO_CONNECTION)
     }
 
     private fun failure(result: ApiResult): OperationResult {
@@ -599,11 +625,6 @@ class Checkbox(
     // XMap keeps a JSON null as the text "null".
     private fun XMap.text(key: String): String = getString(key).takeUnless { it == "null" }.orEmpty()
 
-    private fun convertDate(date: String): String {
-        if (date.length < 19) return ""
-        return date.replace("T", " ").substring(0, 19)
-    }
-
     private companion object {
         const val SHIFT_OPENED = "OPENED"
         const val SHIFT_CLOSING = "CLOSING"
@@ -618,6 +639,7 @@ class Checkbox(
         const val PREF_PENDING_SERVICE_VALUE = "fiscal_pending_service_value"
 
         const val NO_CONNECTION = "Немає зв'язку із сервером фіскалізації"
+        const val TIMEOUT = "Таймаут з'єднання з сервером фіскалізації"
         const val NOT_AUTHORIZED = "Касира не авторизовано"
         const val OFFLINE_RECEIPT =
             "Немає зв'язку з податковою: чек створено в офлайн-режимі, Checkbox передасть його після відновлення зв'язку"

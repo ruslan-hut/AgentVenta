@@ -38,9 +38,13 @@ import kotlin.random.Random
  *
  *   CHECKBOX_LIVE=1 ./gradlew :app:testStandartDebugUnitTest --tests '*CheckboxLiveTest'
  *
- * Needs CHECKBOX_PIN and CHECKBOX_LICENSE in local.properties, and refuses to run unless
- * the server reports the register as a test one. The results go to
+ * Needs CHECKBOX_PIN, CHECKBOX_LICENSE and CHECKBOX_DEVICE_ID in local.properties, and
+ * refuses to run unless the server reports the register as a test one. The results go to
  * app/build/checkbox-live-report.txt. Credentials are never written anywhere.
+ *
+ * CHECKBOX_DEVICE_ID must be the fiscalDeviceId the app uses for this register. Checkbox ties
+ * a register to the first X-Device-ID it sees and answers 409 base.device_id to any other,
+ * so a made-up id locks the app out, and signing out does not release it.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = android.app.Application::class)
@@ -60,6 +64,7 @@ class CheckboxLiveTest {
     }
     private val license = props.getProperty("CHECKBOX_LICENSE").orEmpty()
     private val pin = props.getProperty("CHECKBOX_PIN").orEmpty()
+    private val deviceId = props.getProperty("CHECKBOX_DEVICE_ID").orEmpty()
 
     private val orders = object : FakeOrderRepository() {
         override suspend fun getContent(guid: String): List<LOrderContent> =
@@ -72,7 +77,7 @@ class CheckboxLiveTest {
     private val options get() = FiscalOptions(
         fiscalNumber = license,
         cashier = pin,
-        deviceId = "agentventa-live-test",
+        deviceId = deviceId,
         fileDir = tempDir.root,
     )
 
@@ -92,7 +97,7 @@ class CheckboxLiveTest {
             .header("X-Client-Name", "ua.com.programmer.agentventa")
             .header("X-Client-Version", "v0.1")
             .header("X-License-Key", license)
-            .header("X-Device-ID", "agentventa-live-test")
+            .header("X-Device-ID", deviceId)
         if (rawToken.isNotBlank()) builder.header("Authorization", "Bearer $rawToken")
         builder.method(method, body?.toRequestBody("application/json".toMediaType()))
         return http.newCall(builder.build()).execute().use { it.code to it.body.string() }
@@ -173,7 +178,10 @@ class CheckboxLiveTest {
     @Test
     fun `full working day on the test cash register`() = runBlocking<Unit> {
         assumeTrue("set CHECKBOX_LIVE=1 to run", System.getenv("CHECKBOX_LIVE") == "1")
-        assumeTrue("no credentials in local.properties", license.isNotBlank() && pin.isNotBlank())
+        assumeTrue(
+            "no credentials in local.properties",
+            license.isNotBlank() && pin.isNotBlank() && deviceId.isNotBlank(),
+        )
 
         val info = json(raw("GET", "api/v1/cash-registers/info").second)
         assumeTrue("not a test cash register", info.get("is_test")?.asBoolean == true)

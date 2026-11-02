@@ -26,6 +26,7 @@ import java.io.DataInputStream
 import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.util.TimeZone
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 
@@ -45,6 +46,7 @@ class CheckboxTest {
     private lateinit var checkbox: Checkbox
     private val orders = FakeOrderRepository()
     private val rejected = CopyOnWriteArrayList<String>()
+    private val networkErrors = CopyOnWriteArrayList<String>()
 
     @Before
     fun setUp() {
@@ -73,6 +75,7 @@ class CheckboxTest {
         baseUrl = "http://127.0.0.1:${server.port}/",
         pollIntervalMs = 5,
         pollTimeoutMs = 300,
+        logNetworkError = { networkErrors.add(it) },
         reportRejectedReceipt = { _, message -> rejected.add(message) },
     )
 
@@ -146,6 +149,19 @@ class CheckboxTest {
         assertThat(result.message).isNotEmpty()
         assertThat(posts()).isEqualTo(0)
         assertThat(order().fiscalState).isEqualTo(OrderFiscalState.NONE)
+    }
+
+    @Test
+    fun `cashier sees a plain message while the technical detail goes to the log`() = runBlocking<Unit> {
+        openSession()
+        server.close()
+
+        val result = checkbox.createReceipt(options)
+
+        assertThat(result.message).contains("Немає зв'язку")
+        assertThat(result.message).doesNotContain("127.0.0.1")
+        assertThat(result.message).doesNotContain("Exception")
+        assertThat(networkErrors.single()).contains("127.0.0.1")
     }
 
     @Test
@@ -818,6 +834,31 @@ class CheckboxTest {
         assertThat(result.fileId).isEqualTo("$ORDER.png")
         assertThat(File(tempDir.root, "$ORDER.png").readText()).isEqualTo("PNG")
         assertThat(tempDir.root.list()!!.toList()).containsExactly("$ORDER.png")
+    }
+
+    // --- Shift time ---
+
+    @Test
+    fun `shift time is shown in the device time zone`() {
+        val kyiv = TimeZone.getTimeZone("Europe/Kyiv")
+
+        assertThat(toLocalDateTime("2026-11-02T16:18:05.811674+00:00", kyiv)).isEqualTo("2026-11-02 18:18:05")
+        assertThat(toLocalDateTime("2026-11-02T16:18:05.000Z", kyiv)).isEqualTo("2026-11-02 18:18:05")
+        assertThat(toLocalDateTime("2026-11-02T18:18:05+02:00", kyiv)).isEqualTo("2026-11-02 18:18:05")
+    }
+
+    @Test
+    fun `summer time follows the zone rules`() {
+        val kyiv = TimeZone.getTimeZone("Europe/Kyiv")
+
+        assertThat(toLocalDateTime("2026-07-01T12:00:00+00:00", kyiv)).isEqualTo("2026-07-01 15:00:00")
+    }
+
+    @Test
+    fun `missing or unreadable time does not break the screen`() {
+        assertThat(toLocalDateTime("null")).isEmpty()
+        assertThat(toLocalDateTime("")).isEmpty()
+        assertThat(toLocalDateTime("2026-11-02T16:18:05 somehow")).isEqualTo("2026-11-02 16:18:05")
     }
 
     private data class Reply(
