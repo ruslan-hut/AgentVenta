@@ -168,7 +168,7 @@ Several classes share one file (not one-file-per-use-case): order create/save/de
 
 ### Database (Room)
 
-**Database:** AppDatabase (version 35)
+**Database:** AppDatabase (version 36)
 
 **Key Entity Categories:**
 - **Documents**: Order, Cash, Task (with isSent, isProcessed flags)
@@ -190,12 +190,12 @@ guid, is_current, extended_id, description, license, data_format, db_server, db_
 Most entities use `db_guid` in composite primary keys. Each UserAccount represents a connection to a different 1C database. Current account marked with `is_current=1`. DAOs automatically filter by current account.
 
 **Primary Key Patterns (important nuance):**
-- **Composite `db_guid` PKs**: Product, Client, Task, Company, Store, PriceType, PaymentType, ProductPrice, ProductImage, ClientImage, ClientLocation, Rest, Debt, Discount, ClientSale (`client_sales`: db_guid, client_guid, item_guid, date)
+- **Composite `db_guid` PKs**: Product, Client, Task, Company, Store, PriceType, PaymentType, ProductPrice, ProductImage, ClientImage, ClientLocation, Rest, Debt, Discount, ClientSale (`client_sales`: db_guid, client_guid, item_guid, doc_guid)
 - **Autoincrement `_id` PKs**: Order, Cash, OrderContent, LocationHistory, LogEvent — these have `db_guid` as a regular indexed field, NOT part of the primary key
 - **Single PK**: UserAccount (guid only — its guid IS the `db_guid` for other tables)
 
 **Migration Strategy:**
-Manual migrations defined: MIGRATION_13_14 through MIGRATION_34_35. Schema location: `app/schemas/`
+Manual migrations defined: MIGRATION_13_14 through MIGRATION_35_36. Schema location: `app/schemas/`
 
 Key migrations since v20:
 - **20→21**: Added performance indexes on orders, clients, products, order_content tables
@@ -213,6 +213,7 @@ Key migrations since v20:
 - **32→33**: Added `fiscal_state` column to `orders` (fiscal registration progress, local only)
 - **33→34**: Added `client_sales` table (`client_goods_item`, one row per sale; picker shows the last `clientSalesDays` days)
 - **34→35**: Added `debt_control`, `debt_days`, `debt_overdue` to `clients` (1C-computed debt control flags)
+- **35→36**: `client_sales` dropped and recreated with `doc_guid` in the PK (cache, refilled by the next sync)
 
 ### Repository Pattern
 
@@ -467,7 +468,7 @@ specificity first and ancestor depth second:
 **Sync:** Discount data synced as `DATA_DISCOUNT = "discount"` constant. Direct-1C HTTP mode: added to sync queue when `complexDiscounts` enabled. Relay REST mode: handled automatically via `DataExchangeRepository` routing. Cleanup follows standard timestamp-based pattern.
 
 #### Client Sales in the Product Picker
-`client_goods_item` (option `clientsProducts`) = one sale: client_guid, item_guid, date (UTC ms), quantity → `client_sales` (`ClientSale`), PK `(db_guid, client_guid, item_guid, date)`, timestamp cleanup like other catalogs. When the picker runs for an order with a client (`SharedParameters.clientGuid`, set by `OrderFragment`), `ProductRepositoryImpl.getProducts` combines the product list with `ProductDao.getClientSales` for the last `UserOptions.clientSalesDays` days (server option, missing/0 → 30; window computed on device from the current date, `extensions/ClientSales.kt`) into `LProduct.clientSales` — e.g. `2 · 4`, shown in `goods_select_list_item`. The menu item `client_goods` (visible with the option and a client) sets `clientProducts` → SQL `clientOnly` filter: flat list of products sold in the window. Not shown in the catalog (no document).
+`client_goods_item` (option `clientsProducts`) = one sale: client_guid, item_guid, doc_guid (1C sale document, required), date (UTC ms), quantity → `client_sales` (`ClientSale`), PK `(db_guid, client_guid, item_guid, doc_guid)` — date is not a key (1C second precision), only window + order (date, then doc_guid), timestamp cleanup like other catalogs. When the picker runs for an order with a client (`SharedParameters.clientGuid`, set by `OrderFragment`), `ProductRepositoryImpl.getProducts` combines the product list with `ProductDao.getClientSales` for the last `UserOptions.clientSalesDays` days (server option, missing/0 → 30; window computed on device from the current date, `extensions/ClientSales.kt`) into `LProduct.clientSales` — e.g. `2 · 4`, shown in `goods_select_list_item`. The menu item `client_goods` (visible with the option and a client) sets `clientProducts` → SQL `clientOnly` filter: flat list of products sold in the window. Not shown in the catalog (no document).
 
 #### Client Debt Control
 1C sends `debt_control`, `debt_days`, `debt_overdue` (numbers, missing = 0) on `client`; the app only displays them, never recalculates. `ClientInfoFragment` shows the three lines only when control or overdue is set (bases without control would otherwise show "No" everywhere). `debt_overdue = 1` → red warning «Прострочена заборгованість, N дн.» (`presentation/features/client/ClientDebtControl.kt`) in the client list row and the order header (`OrderViewModel.client` → `OrderPageTitle`). Orders are not blocked.
@@ -641,7 +642,7 @@ Two independent printing mechanisms in `/infrastructure/printer/`:
 │
 ├── /data/                               # Data Layer
 │   ├── /local/
-│   │   ├── /database/                   # AppDatabase (v35)
+│   │   ├── /database/                   # AppDatabase (v36)
 │   │   ├── /dao/                        # Room DAOs (15 DAOs)
 │   │   └── /entity/                     # Room entities (21 entities)
 │   ├── /remote/
@@ -748,7 +749,7 @@ Two independent printing mechanisms in `/infrastructure/printer/`:
 11. Create ViewModel (extend DocumentViewModel<T>) and Fragment in `/presentation/features/{type}/`
 
 ### When Modifying Database Schema
-1. Increment AppDatabase version (currently 35)
+1. Increment AppDatabase version (currently 36)
 2. Create MIGRATION_X_Y in AppDatabase
 3. Test migration on existing data
 4. Update schema export in `app/schemas/`

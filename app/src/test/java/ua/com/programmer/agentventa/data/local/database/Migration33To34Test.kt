@@ -74,14 +74,14 @@ class Migration33To34Test {
         }
 
         val database = Room.databaseBuilder(context, AppDatabase::class.java, DB_NAME)
-            .addMigrations(AppDatabase.MIGRATION_33_34, AppDatabase.MIGRATION_34_35)
+            .addMigrations(AppDatabase.MIGRATION_33_34, AppDatabase.MIGRATION_34_35, AppDatabase.MIGRATION_35_36)
             .build()
 
         assertThat(database.productDao().getProduct("account", "p1").first()?.description).isEqualTo("Bread")
 
-        database.dataExchangeDao().upsertClientSales(listOf(ClientSale("account", "c1", "p1", 100, 2.0, 1)))
+        database.dataExchangeDao().upsertClientSales(listOf(ClientSale("account", "c1", "p1", "d1", 100, 2.0, 1)))
         val sales = database.productDao().getClientSales("account", "c1", 0).first()
-        assertThat(sales).containsExactly(ClientSale("account", "c1", "p1", 100, 2.0, 1))
+        assertThat(sales).containsExactly(ClientSale("account", "c1", "p1", "d1", 100, 2.0, 1))
         database.close()
     }
 

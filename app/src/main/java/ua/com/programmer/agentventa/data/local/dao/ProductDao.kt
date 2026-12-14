@@ -361,11 +361,11 @@ interface ProductDao {
     """)
     fun getGroupsInOrder(currentDbGuid: String, order: String): Flow<List<String>>
 
-    /** Sales to [client] dated at or after [from], oldest first within each product. */
+    /** Sales to [client] dated at or after [from], oldest first within each product, same date by document. */
     @Query("""
         SELECT * FROM client_sales
         WHERE db_guid = :dbGuid AND client_guid = :client AND date >= :from
-        ORDER BY item_guid, date
+        ORDER BY item_guid, date, doc_guid
     """)
     fun getClientSales(dbGuid: String, client: String, from: Long): Flow<List<ClientSale>>
 

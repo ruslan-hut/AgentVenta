@@ -35,6 +35,16 @@ class ClientSalesTest {
     }
 
     @Test
+    fun `sales with the same date are kept apart and ordered by document`() {
+        val sales = listOf(
+            ClientSale(clientGuid = "c", itemGuid = "p1", documentGuid = "b", date = 100, quantity = 4.0),
+            ClientSale(clientGuid = "c", itemGuid = "p1", documentGuid = "a", date = 100, quantity = 2.0),
+        )
+
+        assertThat(sales.salesByProduct()).containsExactly("p1", "2 · 4")
+    }
+
+    @Test
     fun `no sales give no line`() {
         assertThat(emptyList<ClientSale>().salesByProduct()).isEmpty()
     }

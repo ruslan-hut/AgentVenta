@@ -66,7 +66,7 @@ class Migration34To35Test {
         }
 
         val database = Room.databaseBuilder(context, AppDatabase::class.java, DB_NAME)
-            .addMigrations(AppDatabase.MIGRATION_34_35)
+            .addMigrations(AppDatabase.MIGRATION_34_35, AppDatabase.MIGRATION_35_36)
             .build()
         val client = database.clientDao().getClient("account", "c1").first()
 

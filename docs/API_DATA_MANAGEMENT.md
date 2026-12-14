@@ -562,15 +562,18 @@ One record = one sale of a product to a client. Sent when `clientsProducts: true
 | value_id | string | Value: `"client_goods_item"` |
 | client_guid | string | Client identifier |
 | item_guid | string | Product identifier |
+| doc_guid | string | **Required.** GUID of the 1C sale document. Records without it are dropped |
 | date | number | Date-time of the sale document, UTC milliseconds (same unit as `timestamp`) |
 | quantity | number | Quantity sold in this document |
 
 - Send every sale to the client for at least the last `clientSalesDays` days
-  (option, default 30). Several documents
-  on the same day are separate records; lines of one document for the same
-  product are summed into one record.
-- `client_guid` + `item_guid` + `date` identify a sale: a record sent again with
-  the same three values replaces the stored one.
+  (option, default 30). Several documents — even with the same date-time — are
+  separate records; lines of one document for the same product are summed into
+  one record.
+- `client_guid` + `item_guid` + `doc_guid` identify a sale: a record sent again
+  with the same three values replaces the stored one. `date` is not part of the
+  key (1C dates have one-second precision, two documents can share one); it is
+  used for the window and ordering only.
 - The app counts the `clientSalesDays` window itself from the device's current
   date, so the marks do not go stale between syncs. Older records are simply not
   shown.
@@ -580,7 +583,7 @@ One record = one sale of a product to a client. Sent when `clientsProducts: true
 
 **In the app.** When products are picked into an order that has a client, each
 product sold to that client in the window shows the quantities of those sales,
-oldest first, joined with `" · "` (U+00B7), e.g. `2 · 4` — two sales of 2 and 4.
+oldest first (same date: by `doc_guid`), joined with `" · "` (U+00B7), e.g. `2 · 4` — two sales of 2 and 4.
 Quantities have no trailing zeros (`2`, `1.5`). No sales in the window — nothing
 is shown. The picker menu item «Асортимент клієнта» (visible with
 `clientsProducts` and a client in the order, off by default) narrows the list to
@@ -919,6 +922,7 @@ parent for the ERP.
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 3.12 | 2026-12-14 | `client_goods_item`: added the required `doc_guid` (1C sale document GUID); a sale is now identified by `client_guid` + `item_guid` + `doc_guid`, so documents with the same date-time no longer overwrite each other. |
 | 3.11 | 2026-12-14 | Client: added `debt_control`, `debt_days`, `debt_overdue` (computed by 1C) — shown in the client card, overdue warning in the client list and order header. |
 | 3.10 | 2026-12-14 | Added the `clientSalesDays` option: the period of client sales shown in the product picker (default 30). |
 | 3.9 | 2026-12-14 | `client_goods_item` redefined as one record per sale (`client_guid`, `item_guid`, `date` in UTC ms, `quantity`); `sort_order`, `no_shipment`, `shipment_*` removed. The app shows the client's sales for the last 30 days in the order product picker and restores the «client's products» filter. |

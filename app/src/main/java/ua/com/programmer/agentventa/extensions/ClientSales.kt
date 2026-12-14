@@ -20,9 +20,9 @@ fun formatSaleQuantity(quantity: Double): String {
         .toPlainString()
 }
 
-/** Product guid → quantities of its sales, oldest first, joined with " · ". */
+/** Product guid → quantities of its sales, oldest first (same date: by document), joined with " · ". */
 fun List<ClientSale>.salesByProduct(): Map<String, String> {
     return groupBy { it.itemGuid }.mapValues { (_, sales) ->
-        sales.sortedBy { it.date }.joinToString(SALES_DELIMITER) { formatSaleQuantity(it.quantity) }
+        sales.sortedWith(compareBy({ it.date }, { it.documentGuid })).joinToString(SALES_DELIMITER) { formatSaleQuantity(it.quantity) }
     }
 }

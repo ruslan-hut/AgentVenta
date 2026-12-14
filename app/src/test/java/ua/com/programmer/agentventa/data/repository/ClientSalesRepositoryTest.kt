@@ -19,12 +19,16 @@ import ua.com.programmer.agentventa.data.local.entity.ClientSale
 import ua.com.programmer.agentventa.data.local.entity.Product
 import ua.com.programmer.agentventa.data.local.entity.UserAccount
 import ua.com.programmer.agentventa.domain.repository.UserAccountRepository
+import ua.com.programmer.agentventa.infrastructure.logger.Logger
+import ua.com.programmer.agentventa.utility.Constants
+import ua.com.programmer.agentventa.utility.XMap
 import ua.com.programmer.agentventa.presentation.features.settings.UserOptionsBuilder
 import ua.com.programmer.agentventa.presentation.common.viewmodel.SharedParameters
 
 /**
  * Client sales in the product picker, through a real Room database: the DAO window and
- * ordering, the timestamp cleanup, and the line and filter the repository builds from them.
+ * ordering, the document key, the timestamp cleanup, and the line and filter the repository
+ * builds from them.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = android.app.Application::class)
@@ -135,6 +139,33 @@ class ClientSalesRepositoryTest {
         assertThat(sales.map { it.itemGuid to it.quantity }).containsExactly("p1" to 4.0)
     }
 
+    @Test
+    fun `two documents with the same date are two sales, also after redelivery and cleanup`() = runBlocking<Unit> {
+        val exchange = DataExchangeRepositoryImpl(db.dataExchangeDao(), mock<Logger>())
+        val date = (now - 5 * day) / 1000 * 1000
+        exchange.saveData(listOf(
+            record("c1", "p2", "doc-a", date, 2.0, timestamp = 10),
+            record("c1", "p2", "doc-b", date, 4.0, timestamp = 10),
+            record("c1", "p2", "", date, 9.0, timestamp = 10),
+        ))
+        db.dataExchangeDao().deleteClientSales(ACCOUNT, 10)
+
+        assertThat(repository.getProducts(params(clientOnly = false)).first()
+            .first { it.guid == "p2" }.clientSales).isEqualTo("2 · 4")
+
+        exchange.saveData(listOf(
+            record("c1", "p2", "doc-b", date, 4.0, timestamp = 20),
+            record("c1", "p2", "doc-a", date, 2.0, timestamp = 20),
+        ))
+        db.dataExchangeDao().deleteClientSales(ACCOUNT, 20)
+
+        val sales = db.productDao().getClientSales(ACCOUNT, "c1", 0).first().filter { it.itemGuid == "p2" }
+        assertThat(sales.map { it.documentGuid to it.quantity })
+            .containsExactly("doc-a" to 2.0, "doc-b" to 4.0).inOrder()
+        assertThat(repository.getProducts(params(clientOnly = false)).first()
+            .first { it.guid == "p2" }.clientSales).isEqualTo("2 · 4")
+    }
+
     private fun params(clientOnly: Boolean) = SharedParameters(
         docGuid = "order-1",
         clientGuid = "c1",
@@ -157,7 +188,19 @@ class ClientSalesRepositoryTest {
         quantity: Double,
         account: String = ACCOUNT,
         timestamp: Long = 1,
-    ) = ClientSale(account, client, item, date, quantity, timestamp)
+        doc: String = "doc-$item-$date",
+    ) = ClientSale(account, client, item, doc, date, quantity, timestamp)
+
+    private fun record(client: String, item: String, doc: String, date: Long, quantity: Double, timestamp: Long) = XMap(mapOf(
+        "value_id" to Constants.DATA_CLIENT_GOODS,
+        "databaseId" to ACCOUNT,
+        "client_guid" to client,
+        "item_guid" to item,
+        "doc_guid" to doc,
+        "date" to date,
+        "quantity" to quantity,
+        "timestamp" to timestamp,
+    ))
 
     private companion object {
         const val ACCOUNT = "account"

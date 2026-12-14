@@ -67,7 +67,7 @@ import ua.com.programmer.agentventa.data.local.dao.UserAccountDao
     Discount::class,
     DebugLogEntry::class,
     ClientSale::class,
-                     ], version = 35, exportSchema = true)
+                     ], version = 36, exportSchema = true)
 abstract class AppDatabase: RoomDatabase() {
 
     abstract fun orderDao(): OrderDao
@@ -377,6 +377,14 @@ abstract class AppDatabase: RoomDatabase() {
             }
         }
 
+        // client_sales is a cache refilled by every sync, so the key change drops the rows.
+        internal val MIGRATION_35_36 = object : Migration(35, 36) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS `client_sales`")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `client_sales` (`db_guid` TEXT NOT NULL, `client_guid` TEXT NOT NULL, `item_guid` TEXT NOT NULL, `doc_guid` TEXT NOT NULL, `date` INTEGER NOT NULL, `quantity` REAL NOT NULL, `timestamp` INTEGER NOT NULL, PRIMARY KEY(`db_guid`, `client_guid`, `item_guid`, `doc_guid`))")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -406,6 +414,7 @@ abstract class AppDatabase: RoomDatabase() {
                         MIGRATION_32_33,
                         MIGRATION_33_34,
                         MIGRATION_34_35,
+                        MIGRATION_35_36,
                     )
                     .build()
                 INSTANCE = instance
