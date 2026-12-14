@@ -303,6 +303,11 @@
     <string name="data_reading_error">Data reading error</string>
     <string name="ERROR_SYNC_IS_ACTIVE">Another sync process is active</string>
     <string name="CONNECTION_ERROR">Connection error</string>
+    <string name="attr_debt_control">Debt control</string>
+    <string name="attr_debt_days">Overdue days</string>
+    <string name="attr_debt_overdue">Limit exceeded</string>
+    <string name="debt_overdue_warning">Overdue debt, %1$d d.</string>
+    <string name="debt_overdue_warning_no_days">Overdue debt</string>
     <string name="attr_bonus">Bonuses</string>
     <string name="header_clients_list_by_locations">Clients list by locations</string>
     <string name="data_type_client_direction">Clients directions</string>

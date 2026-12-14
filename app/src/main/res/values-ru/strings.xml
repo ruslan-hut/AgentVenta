@@ -255,6 +255,11 @@
     <string name="data_reading_error">Ошибка чтения данных</string>
     <string name="ERROR_SYNC_IS_ACTIVE">Активен другой процесс обмена</string>
     <string name="CONNECTION_ERROR">Ошибка соединения</string>
+    <string name="attr_debt_control">Контроль задолженности</string>
+    <string name="attr_debt_days">Дней задолженности</string>
+    <string name="attr_debt_overdue">Превышено</string>
+    <string name="debt_overdue_warning">Просроченная задолженность, %1$d дн.</string>
+    <string name="debt_overdue_warning_no_days">Просроченная задолженность</string>
     <string name="attr_bonus">Бонусы</string>
     <string name="header_clients_list_by_locations">Список клиентов по локациям</string>
     <string name="data_type_client_direction">Локации клиентов</string>

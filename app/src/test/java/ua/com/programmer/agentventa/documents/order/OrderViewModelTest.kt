@@ -16,6 +16,7 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import ua.com.programmer.agentventa.data.local.entity.LClient
 import ua.com.programmer.agentventa.R
 import ua.com.programmer.agentventa.data.local.entity.Client
 import ua.com.programmer.agentventa.data.local.entity.OrderFiscalState
@@ -27,6 +28,7 @@ import ua.com.programmer.agentventa.domain.usecase.order.GenerateOrderPrintUseCa
 import ua.com.programmer.agentventa.domain.usecase.order.GetProductDiscountUseCase
 import ua.com.programmer.agentventa.domain.usecase.order.SaveOrderUseCase
 import ua.com.programmer.agentventa.domain.usecase.order.ValidateOrderUseCase
+import ua.com.programmer.agentventa.fake.FakeClientRepository
 import ua.com.programmer.agentventa.fake.FakeOrderRepository
 import ua.com.programmer.agentventa.fake.FakeProductRepository
 import ua.com.programmer.agentventa.fixtures.TestFixtures
@@ -67,6 +69,7 @@ class OrderViewModelTest {
     private lateinit var getProductDiscountUseCase: GetProductDiscountUseCase
     private lateinit var accountStateManager: AccountStateManager
     private lateinit var webhookPrintService: WebhookPrintService
+    private lateinit var clientRepository: FakeClientRepository
     private lateinit var logger: Logger
     private lateinit var viewModel: OrderViewModel
 
@@ -81,6 +84,7 @@ class OrderViewModelTest {
             on { options } doReturn MutableStateFlow(UserOptions(isEmpty = true))
         }
         webhookPrintService = mock()
+        clientRepository = FakeClientRepository()
 
         // Real use cases with Unconfined dispatcher for testing
         val testDispatcher = kotlinx.coroutines.Dispatchers.Unconfined
@@ -98,6 +102,7 @@ class OrderViewModelTest {
             getProductDiscountUseCase = getProductDiscountUseCase,
             accountStateManager = accountStateManager,
             webhookPrintService = webhookPrintService,
+            clientRepository = clientRepository,
             logger = logger,
             ioDispatcher = kotlinx.coroutines.Dispatchers.Unconfined
         )
@@ -116,6 +121,20 @@ class OrderViewModelTest {
         // Assert
         assertThat(viewModel.documentGuid.value).isEmpty()
         assertThat(viewModel.documentFlow.value.guid).isEmpty()
+    }
+
+    @Test
+    fun `order client carries the overdue debt flags`() = runTest {
+        clientRepository.addClient(LClient(guid = "client-overdue", description = "Shop", debtOverdue = true, debtDays = 12))
+        val order = TestFixtures.createOrder1().copy(clientGuid = "client-overdue")
+        orderRepository.addOrder(order)
+
+        viewModel.setCurrentDocument(order.guid)
+        advanceUntilIdle()
+
+        val client = viewModel.client.getOrAwaitValue()
+        assertThat(client?.debtOverdue).isTrue()
+        assertThat(client?.debtDays).isEqualTo(12)
     }
 
     @Test

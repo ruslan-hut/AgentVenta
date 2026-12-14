@@ -74,7 +74,7 @@ class Migration33To34Test {
         }
 
         val database = Room.databaseBuilder(context, AppDatabase::class.java, DB_NAME)
-            .addMigrations(AppDatabase.MIGRATION_33_34)
+            .addMigrations(AppDatabase.MIGRATION_33_34, AppDatabase.MIGRATION_34_35)
             .build()
 
         assertThat(database.productDao().getProduct("account", "p1").first()?.description).isEqualTo("Bread")

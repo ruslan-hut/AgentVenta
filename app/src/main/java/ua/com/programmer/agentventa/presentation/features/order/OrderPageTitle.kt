@@ -18,6 +18,7 @@ import ua.com.programmer.agentventa.databinding.ModelContentOrderBinding
 import ua.com.programmer.agentventa.extensions.format
 import ua.com.programmer.agentventa.extensions.formatAsInt
 import ua.com.programmer.agentventa.extensions.visibleIf
+import ua.com.programmer.agentventa.presentation.features.client.showOverdueDebtWarning
 import ua.com.programmer.agentventa.presentation.common.viewmodel.SharedViewModel
 import java.util.Date
 
@@ -40,6 +41,9 @@ class OrderPageTitle: Fragment() {
 
         viewModel.document.observe(this.viewLifecycleOwner) {
             updateView(it)
+        }
+        viewModel.client.observe(this.viewLifecycleOwner) {
+            binding.docClientDebtOverdue.showOverdueDebtWarning(it)
         }
 
         binding.docDeliveryDate.setOnClickListener {

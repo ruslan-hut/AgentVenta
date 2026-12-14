@@ -414,6 +414,18 @@ group in the app.
 | address | string | Address |
 | discount | number | Discount percentage |
 | price_type | number | Price type number |
+| debt_control | number | Debt control is on for the client (1/0) |
+| debt_days | number | Days the client's debt is overdue, as counted by 1C |
+| debt_overdue | number | The allowed overdue period is exceeded (1/0) |
+
+**Debt control.** All three values are computed in 1C; the app does not
+recalculate anything and only shows them. A missing field reads as `0`, so
+sources that do not send them keep working. The client card lists the three
+values when `debt_control` or `debt_overdue` is `1` (a base without debt control
+shows nothing). When `debt_overdue: 1`, the client list (also when picking a
+client for an order) and the order header show a warning «Прострочена
+заборгованість, N дн.» (`N` = `debt_days`; omitted when `0`). The order is
+**not** blocked.
 
 The client's account balance is **not** part of this object. Send it as a `debt`
 record with an empty `doc_id` — the app treats that record as the client's total
@@ -907,6 +919,7 @@ parent for the ERP.
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 3.11 | 2026-12-14 | Client: added `debt_control`, `debt_days`, `debt_overdue` (computed by 1C) — shown in the client card, overdue warning in the client list and order header. |
 | 3.10 | 2026-12-14 | Added the `clientSalesDays` option: the period of client sales shown in the product picker (default 30). |
 | 3.9 | 2026-12-14 | `client_goods_item` redefined as one record per sale (`client_guid`, `item_guid`, `date` in UTC ms, `quantity`); `sort_order`, `no_shipment`, `shipment_*` removed. The app shows the client's sales for the last 30 days in the order product picker and restores the «client's products» filter. |
 | 3.8 | 2026-07-27 | Corrected the discount priority table: resolution is a recursive ancestor walk (8 levels incl. a global `""`/`""` rule), not a flat 5-level SQL lookup. Added the missing `notes` field to the order upload table; `watchList` retyped `array` → `string`; documented that line-item `is_demand`/`is_packed` are JSON booleans, not `1`/`0`. |

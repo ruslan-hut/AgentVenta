@@ -9,6 +9,8 @@ import androidx.fragment.app.activityViewModels
 import androidx.navigation.findNavController
 import androidx.recyclerview.widget.GridLayoutManager
 import dagger.hilt.android.AndroidEntryPoint
+import com.google.android.material.color.MaterialColors
+import ua.com.programmer.agentventa.R
 import ua.com.programmer.agentventa.data.local.entity.LClient
 import ua.com.programmer.agentventa.data.local.entity.hasLocation
 import ua.com.programmer.agentventa.databinding.ClientFragmentBinding
@@ -81,6 +83,18 @@ class ClientInfoFragment: Fragment(){
             lineBonus.visibleIf(client.bonus != 0.0)
             itemBonus.text = client.bonus.format(2,"-")
             itemDebt.text = client.debt.format(2,"-.--")
+            // Bases without debt control send nothing, so "No" on every client would be noise.
+            val showDebtControl = client.debtControl || client.debtOverdue
+            lineDebtControl.visibleIf(showDebtControl)
+            lineDebtDays.visibleIf(showDebtControl)
+            lineDebtOverdue.visibleIf(showDebtControl)
+            itemDebtControl.text = getString(if (client.debtControl) R.string.yes else R.string.no)
+            itemDebtDays.text = client.debtDays.toString()
+            itemDebtOverdue.text = getString(if (client.debtOverdue) R.string.yes else R.string.no)
+            itemDebtOverdue.setTextColor(
+                if (client.debtOverdue) MaterialColors.getColor(itemDebtOverdue, androidx.appcompat.R.attr.colorError)
+                else MaterialColors.getColor(itemDebtControl, com.google.android.material.R.attr.colorOnSurfaceVariant)
+            )
             itemPhone.text = client.phone
             itemAddress.text = client.address
             itemInfo.text = client.notes //maybe something else

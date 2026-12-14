@@ -203,6 +203,22 @@
 
             </com.google.android.material.textfield.TextInputLayout>
 
+            <TextView
+                android:id="@+id/doc_client_debt_overdue"
+                android:layout_marginStart="12dp"
+                android:layout_marginEnd="12dp"
+                android:layout_marginTop="4dp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:drawablePadding="4dp"
+                android:gravity="center_vertical"
+                android:textAppearance="?attr/textAppearanceBodyMedium"
+                android:textColor="?attr/colorError"
+                android:textStyle="bold"
+                android:visibility="gone"
+                app:drawableStartCompat="@drawable/baseline_error_outline_24"
+                app:drawableTint="?attr/colorError" />
+
             <!-- Price type - dropdown selector (already outlined) -->
             <com.google.android.material.textfield.TextInputLayout
                 android:id="@+id/element_price_type"

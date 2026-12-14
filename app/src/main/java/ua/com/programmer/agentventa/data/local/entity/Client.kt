@@ -34,6 +34,9 @@ data class Client(
     @ColumnInfo(name = "group_guid") val groupGuid: String = "",
     @ColumnInfo(name = "is_active") val isActive: Int = 0,
     @ColumnInfo(name = "is_group") val isGroup: Int = 0,
+    @ColumnInfo(name = "debt_control") val debtControl: Int = 0,
+    @ColumnInfo(name = "debt_days") val debtDays: Int = 0,
+    @ColumnInfo(name = "debt_overdue") val debtOverdue: Int = 0,
 ){
     companion object Builder {
         fun build(data: XMap): Client {
@@ -55,7 +58,10 @@ data class Client(
                 banMessage = data.getString("ban_message"),
                 groupGuid = data.getString("group_guid"),
                 isActive = data.getInt("is_active"),
-                isGroup = data.getInt("is_group")
+                isGroup = data.getInt("is_group"),
+                debtControl = data.getInt("debt_control"),
+                debtDays = data.getInt("debt_days"),
+                debtOverdue = data.getInt("debt_overdue"),
             )
         }
     }
@@ -81,6 +87,9 @@ data class LClient(
     val isGroup: Boolean = false,
     val latitude: Double = 0.0,
     val longitude: Double = 0.0,
+    val debtControl: Boolean = false,
+    val debtDays: Int = 0,
+    val debtOverdue: Boolean = false,
 )
 
 fun Client.isValid(): Boolean {
@@ -111,6 +120,9 @@ fun Client.toUi(): LClient {
         isActive = this.isActive > 0,
         isGroup = this.isGroup > 0,
         latitude = 0.0,
-        longitude = 0.0
+        longitude = 0.0,
+        debtControl = this.debtControl > 0,
+        debtDays = this.debtDays,
+        debtOverdue = this.debtOverdue > 0,
     )
 }

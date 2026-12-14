@@ -67,7 +67,7 @@ import ua.com.programmer.agentventa.data.local.dao.UserAccountDao
     Discount::class,
     DebugLogEntry::class,
     ClientSale::class,
-                     ], version = 34, exportSchema = true)
+                     ], version = 35, exportSchema = true)
 abstract class AppDatabase: RoomDatabase() {
 
     abstract fun orderDao(): OrderDao
@@ -368,6 +368,15 @@ abstract class AppDatabase: RoomDatabase() {
             }
         }
 
+        // Client debt control flags computed by 1C (debt_control, debt_days, debt_overdue).
+        internal val MIGRATION_34_35 = object : Migration(34, 35) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE clients ADD COLUMN debt_control INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE clients ADD COLUMN debt_days INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE clients ADD COLUMN debt_overdue INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -396,6 +405,7 @@ abstract class AppDatabase: RoomDatabase() {
                         MIGRATION_31_32,
                         MIGRATION_32_33,
                         MIGRATION_33_34,
+                        MIGRATION_34_35,
                     )
                     .build()
                 INSTANCE = instance

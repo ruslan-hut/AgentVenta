@@ -96,6 +96,20 @@
                         android:layout_marginTop="2dp"
                         android:text="@string/holder_text" />
 
+                    <TextView
+                        android:id="@+id/item_debt_overdue"
+                        android:layout_marginTop="2dp"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:drawablePadding="4dp"
+                        android:gravity="center_vertical"
+                        android:textAppearance="?attr/textAppearanceBodyMedium"
+                        android:textColor="?attr/colorError"
+                        android:textStyle="bold"
+                        android:visibility="gone"
+                        app:drawableStartCompat="@drawable/baseline_error_outline_24"
+                        app:drawableTint="?attr/colorError" />
+
                 </LinearLayout>
 
             </LinearLayout>

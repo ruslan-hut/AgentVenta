@@ -257,6 +257,11 @@
     <string name="data_reading_error">Помилка читання даних</string>
     <string name="ERROR_SYNC_IS_ACTIVE">Процес обміну вже запущений</string>
     <string name="CONNECTION_ERROR">Помилка з\'єднання</string>
+    <string name="attr_debt_control">Контроль заборгованості</string>
+    <string name="attr_debt_days">Днів заборгованості</string>
+    <string name="attr_debt_overdue">Перевищено</string>
+    <string name="debt_overdue_warning">Прострочена заборгованість, %1$d дн.</string>
+    <string name="debt_overdue_warning_no_days">Прострочена заборгованість</string>
     <string name="attr_bonus">Бонуси</string>
     <string name="header_clients_list_by_locations">Список клієнтів за локацією</string>
     <string name="data_type_client_direction">Локаціі клієнтів</string>

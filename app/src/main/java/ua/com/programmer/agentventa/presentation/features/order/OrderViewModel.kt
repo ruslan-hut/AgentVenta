@@ -9,8 +9,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -41,6 +43,7 @@ import ua.com.programmer.agentventa.extensions.calculateLineSum
 import ua.com.programmer.agentventa.extensions.PriceCalculator
 import ua.com.programmer.agentventa.extensions.round
 import ua.com.programmer.agentventa.infrastructure.logger.Logger
+import ua.com.programmer.agentventa.domain.repository.ClientRepository
 import ua.com.programmer.agentventa.domain.repository.OrderRepository
 import ua.com.programmer.agentventa.domain.repository.ProductRepository
 import ua.com.programmer.agentventa.domain.usecase.order.GetProductDiscountUseCase
@@ -60,6 +63,7 @@ class OrderViewModel @Inject constructor(
     private val getProductDiscountUseCase: GetProductDiscountUseCase,
     private val accountStateManager: AccountStateManager,
     private val webhookPrintService: WebhookPrintService,
+    private val clientRepository: ClientRepository,
     logger: Logger,
     @IoDispatcher ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : DocumentViewModel<Order>(
@@ -71,6 +75,15 @@ class OrderViewModel @Inject constructor(
 ) {
 
     private val order get() = currentDocument
+
+    /** The order's client as stored in the catalog; carries the 1C debt control flags. */
+    val client = documentFlow
+        .map { it.clientGuid.orEmpty() }
+        .distinctUntilChanged()
+        .flatMapLatest { guid ->
+            if (guid.isEmpty()) flowOf(null) else clientRepository.getClient(guid, "")
+        }
+        .asLiveData()
 
     // StateFlow for selected price type
     private val _selectedPriceType = MutableStateFlow("")

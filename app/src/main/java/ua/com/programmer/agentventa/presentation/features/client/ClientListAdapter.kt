@@ -25,6 +25,7 @@ class ClientListAdapter(private val onItemClicked: (LClient) -> Unit)
                 itemCode.text = client.code
                 itemGroup.text = client.groupName
                 itemDebt.text = client.debt.format(2, "--")
+                itemDebtOverdue.showOverdueDebtWarning(client)
             }
         }
     }

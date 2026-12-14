@@ -168,7 +168,7 @@ Several classes share one file (not one-file-per-use-case): order create/save/de
 
 ### Database (Room)
 
-**Database:** AppDatabase (version 34)
+**Database:** AppDatabase (version 35)
 
 **Key Entity Categories:**
 - **Documents**: Order, Cash, Task (with isSent, isProcessed flags)
@@ -195,7 +195,7 @@ Most entities use `db_guid` in composite primary keys. Each UserAccount represen
 - **Single PK**: UserAccount (guid only — its guid IS the `db_guid` for other tables)
 
 **Migration Strategy:**
-Manual migrations defined: MIGRATION_13_14 through MIGRATION_33_34. Schema location: `app/schemas/`
+Manual migrations defined: MIGRATION_13_14 through MIGRATION_34_35. Schema location: `app/schemas/`
 
 Key migrations since v20:
 - **20→21**: Added performance indexes on orders, clients, products, order_content tables
@@ -212,6 +212,7 @@ Key migrations since v20:
 - **31→32**: Added `is_delivery` column to `orders` (delivery flag)
 - **32→33**: Added `fiscal_state` column to `orders` (fiscal registration progress, local only)
 - **33→34**: Added `client_sales` table (`client_goods_item`, one row per sale; picker shows the last `clientSalesDays` days)
+- **34→35**: Added `debt_control`, `debt_days`, `debt_overdue` to `clients` (1C-computed debt control flags)
 
 ### Repository Pattern
 
@@ -468,6 +469,9 @@ specificity first and ancestor depth second:
 #### Client Sales in the Product Picker
 `client_goods_item` (option `clientsProducts`) = one sale: client_guid, item_guid, date (UTC ms), quantity → `client_sales` (`ClientSale`), PK `(db_guid, client_guid, item_guid, date)`, timestamp cleanup like other catalogs. When the picker runs for an order with a client (`SharedParameters.clientGuid`, set by `OrderFragment`), `ProductRepositoryImpl.getProducts` combines the product list with `ProductDao.getClientSales` for the last `UserOptions.clientSalesDays` days (server option, missing/0 → 30; window computed on device from the current date, `extensions/ClientSales.kt`) into `LProduct.clientSales` — e.g. `2 · 4`, shown in `goods_select_list_item`. The menu item `client_goods` (visible with the option and a client) sets `clientProducts` → SQL `clientOnly` filter: flat list of products sold in the window. Not shown in the catalog (no document).
 
+#### Client Debt Control
+1C sends `debt_control`, `debt_days`, `debt_overdue` (numbers, missing = 0) on `client`; the app only displays them, never recalculates. `ClientInfoFragment` shows the three lines only when control or overdue is set (bases without control would otherwise show "No" everywhere). `debt_overdue = 1` → red warning «Прострочена заборгованість, N дн.» (`presentation/features/client/ClientDebtControl.kt`) in the client list row and the order header (`OrderViewModel.client` → `OrderPageTitle`). Orders are not blocked.
+
 #### Location Tracking
 Foreground-only GPS tracking via `LocationTracker` (`@Singleton`, in-process — not a service). Requests updates from `FusedLocationProviderClient` at 10-second intervals while `MainActivity` is started; stops in `onStop`. Filtering by accuracy threshold and minimum distance. History stored in LocationHistory table. Addresses resolved via GeocodeHelper interface (GeocodeHelperImpl using Geocoding API).
 
@@ -637,7 +641,7 @@ Two independent printing mechanisms in `/infrastructure/printer/`:
 │
 ├── /data/                               # Data Layer
 │   ├── /local/
-│   │   ├── /database/                   # AppDatabase (v34)
+│   │   ├── /database/                   # AppDatabase (v35)
 │   │   ├── /dao/                        # Room DAOs (15 DAOs)
 │   │   └── /entity/                     # Room entities (21 entities)
 │   ├── /remote/
@@ -744,7 +748,7 @@ Two independent printing mechanisms in `/infrastructure/printer/`:
 11. Create ViewModel (extend DocumentViewModel<T>) and Fragment in `/presentation/features/{type}/`
 
 ### When Modifying Database Schema
-1. Increment AppDatabase version (currently 34)
+1. Increment AppDatabase version (currently 35)
 2. Create MIGRATION_X_Y in AppDatabase
 3. Test migration on existing data
 4. Update schema export in `app/schemas/`
