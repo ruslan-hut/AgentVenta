@@ -146,7 +146,7 @@ record only when it has no usable value at all.
 | `useStores` | boolean | Send store and stock level data |
 | `clientsLocations` | boolean | Send client GPS coordinates |
 | `clientsDirections` | boolean | Send client address lists |
-| `clientsProducts` | boolean | Send per-client product lists |
+| `clientsProducts` | boolean | Send the client sales (`client_goods_item`) |
 | `loadImages` | boolean | Send product images |
 | `complexDiscounts` | boolean | Send per-client per-product discount rules (when false, only `Client.discount` is used) |
 
@@ -326,7 +326,7 @@ values read-only in the same groups.
 | Field | Type | Description |
 |-------|------|-------------|
 | defaultClient | string | Client guid preselected on new documents |
-| clientsProducts | boolean | Client product list usage |
+| clientsProducts | boolean | Client sales for the last 30 days in the product picker + «client's products» filter |
 | clientsLocations | boolean | Load client coordinates |
 | clientsDirections | boolean | Additional client location list |
 | editLocations | boolean | Client coordinate editing allowed |
@@ -541,15 +541,34 @@ read cleanly.
 
 #### Client Product (`value_id: "client_goods_item"`)
 
+One record = one sale of a product to a client. Sent when `clientsProducts: true`.
+
 | Field | Type | Description |
 |-------|------|-------------|
 | value_id | string | Value: `"client_goods_item"` |
 | client_guid | string | Client identifier |
 | item_guid | string | Product identifier |
-| sort_order | number | Sort order |
-| no_shipment | number | Days without shipment |
-| shipment_date | string | Last shipment date |
-| shipment_quantity | number | Last shipment quantity |
+| date | number | Date-time of the sale document, UTC milliseconds (same unit as `timestamp`) |
+| quantity | number | Quantity sold in this document |
+
+- Send every sale to the client for at least the last 30 days. Several documents
+  on the same day are separate records; lines of one document for the same
+  product are summed into one record.
+- `client_guid` + `item_guid` + `date` identify a sale: a record sent again with
+  the same three values replaces the stored one.
+- The app counts the 30-day window itself from the device's current date, so the
+  marks do not go stale between syncs. Older records are simply not shown.
+- Data is replaced as a whole like the other catalogs: on a full sync the
+  `push/complete` cleanup (direct-1C: the end-of-sync cleanup) removes every
+  record not sent in this batch.
+
+**In the app.** When products are picked into an order that has a client, each
+product sold to that client in the window shows the quantities of those sales,
+oldest first, joined with `" · "` (U+00B7), e.g. `2 · 4` — two sales of 2 and 4.
+Quantities have no trailing zeros (`2`, `1.5`). No sales in the window — nothing
+is shown. The picker menu item «Асортимент клієнта» (visible with
+`clientsProducts` and a client in the order, off by default) narrows the list to
+those products only.
 
 ---
 
@@ -884,6 +903,7 @@ parent for the ERP.
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 3.9 | 2026-12-14 | `client_goods_item` redefined as one record per sale (`client_guid`, `item_guid`, `date` in UTC ms, `quantity`); `sort_order`, `no_shipment`, `shipment_*` removed. The app shows the client's sales for the last 30 days in the order product picker and restores the «client's products» filter. |
 | 3.8 | 2026-07-27 | Corrected the discount priority table: resolution is a recursive ancestor walk (8 levels incl. a global `""`/`""` rule), not a flat 5-level SQL lookup. Added the missing `notes` field to the order upload table; `watchList` retyped `array` → `string`; documented that line-item `is_demand`/`is_packed` are JSON booleans, not `1`/`0`. |
 | 3.7 | 2026-07-27 | Options table regrouped by function (session, general, prices & discounts, orders, clients, companies & stores, location, fiscal) and completed — documented `userId`, `allowReturn`, `printingEnabled`, `setClientPrice`, `defaultClient`, `allowPaymentType`, `defaultPaymentType`, `debugLogsEnabled` and the fiscal group; corrected `clientLocations` → `clientsLocations`. |
 | 3.6 | 2026-07-27 | Added order `is_delivery` flag (upload) with the `allowDelivery` option, and the `useDeliveryDate` option gating delivery date visibility; `requireDeliveryDate` is now enforced on save (previously accepted but ignored). |
