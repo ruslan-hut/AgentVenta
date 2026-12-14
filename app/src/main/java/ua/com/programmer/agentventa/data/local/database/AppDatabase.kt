@@ -11,6 +11,7 @@ import ua.com.programmer.agentventa.data.local.entity.Client
 import ua.com.programmer.agentventa.data.local.entity.ClientImage
 import ua.com.programmer.agentventa.data.local.entity.ClientLocation
 import ua.com.programmer.agentventa.data.local.entity.Company
+import ua.com.programmer.agentventa.data.local.entity.ClientSale
 import ua.com.programmer.agentventa.data.local.entity.DebugLogEntry
 import ua.com.programmer.agentventa.data.local.entity.Debt
 import ua.com.programmer.agentventa.data.local.entity.Discount
@@ -65,7 +66,8 @@ import ua.com.programmer.agentventa.data.local.dao.UserAccountDao
     Store::class,
     Discount::class,
     DebugLogEntry::class,
-                     ], version = 33, exportSchema = true)
+    ClientSale::class,
+                     ], version = 34, exportSchema = true)
 abstract class AppDatabase: RoomDatabase() {
 
     abstract fun orderDao(): OrderDao
@@ -359,6 +361,13 @@ abstract class AppDatabase: RoomDatabase() {
             }
         }
 
+        // Sales of products to clients (client_goods_item), shown in the order product picker.
+        internal val MIGRATION_33_34 = object : Migration(33, 34) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `client_sales` (`db_guid` TEXT NOT NULL, `client_guid` TEXT NOT NULL, `item_guid` TEXT NOT NULL, `date` INTEGER NOT NULL, `quantity` REAL NOT NULL, `timestamp` INTEGER NOT NULL, PRIMARY KEY(`db_guid`, `client_guid`, `item_guid`, `date`))")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -386,6 +395,7 @@ abstract class AppDatabase: RoomDatabase() {
                         MIGRATION_30_31,
                         MIGRATION_31_32,
                         MIGRATION_32_33,
+                        MIGRATION_33_34,
                     )
                     .build()
                 INSTANCE = instance

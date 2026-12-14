@@ -118,7 +118,9 @@ class OrderFragment: Fragment(), MenuProvider {
 
             (activity as AppCompatActivity).supportActionBar?.title = title
 
-            sharedModel.setDocumentGuid(Constants.DOCUMENT_ORDER, guid, order.companyGuid, order.storeGuid)
+            sharedModel.setDocumentGuid(
+                Constants.DOCUMENT_ORDER, guid, order.companyGuid, order.storeGuid, order.clientGuid ?: ""
+            )
             if (order.priceType.isNotBlank()) {
                 sharedModel.setPriceByCode(order.priceType)
             }

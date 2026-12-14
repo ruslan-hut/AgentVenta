@@ -146,13 +146,20 @@ class SharedViewModel @Inject constructor(
         _sharedParams.value = _sharedParams.value.copy(priceType = code)
     }
 
-    fun setDocumentGuid(type: String = "", guid: String = "", companyGuid: String = "", storeGuid: String = "") {
+    fun setDocumentGuid(
+        type: String = "",
+        guid: String = "",
+        companyGuid: String = "",
+        storeGuid: String = "",
+        clientGuid: String = "",
+    ) {
         if (guid.isBlank()) {
-            _sharedParams.value = _sharedParams.value.copy(docType = type, docGuid = guid)
+            _sharedParams.value = _sharedParams.value.copy(docType = type, docGuid = guid, clientGuid = "")
         } else {
             _sharedParams.value = _sharedParams.value.copy(
                 docType = type,
                 docGuid = guid,
+                clientGuid = clientGuid,
                 companyGuid = companyGuid,
                 company = accountStateManager.findCompany(companyGuid)?.description ?: "",
                 storeGuid = storeGuid,

@@ -107,6 +107,7 @@ data class LProduct(
     val groupGuid: String = "",
     val orderDiscount: Double? = null,
     val discountPercent: Double? = null,
+    val clientSales: String? = null,
 )
 
 fun Product.isValid(): Boolean {

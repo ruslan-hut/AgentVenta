@@ -130,6 +130,10 @@ class ProductListAdapter(
                 itemRest.text = product.rest.formatAsInt(3,"-")
                 itemVendorCode.text = product.vendorCode
                 itemCode.text = product.code
+                val sales = product.clientSales.orEmpty()
+                itemClientSales.text = sales
+                itemClientSales.visibility =
+                    if (sales.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
 
                 val qty = product.quantity.formatAsInt(3)
                 if (qty.isNotEmpty()) {

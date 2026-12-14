@@ -1,6 +1,7 @@
 package ua.com.programmer.agentventa.data.repository
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -11,6 +12,9 @@ import ua.com.programmer.agentventa.data.local.entity.LPrice
 import ua.com.programmer.agentventa.data.local.entity.LProduct
 import ua.com.programmer.agentventa.extensions.asFilter
 import ua.com.programmer.agentventa.extensions.asInt
+import ua.com.programmer.agentventa.extensions.clientSalesWindowStart
+import ua.com.programmer.agentventa.extensions.salesByProduct
+import ua.com.programmer.agentventa.presentation.common.viewmodel.hasDocumentClient
 import ua.com.programmer.agentventa.domain.repository.ProductRepository
 import ua.com.programmer.agentventa.domain.repository.UserAccountRepository
 import javax.inject.Inject
@@ -39,7 +43,10 @@ class ProductRepositoryImpl @Inject constructor(
     }
 
     override fun getProducts(parameters: SharedParameters): Flow<List<LProduct>> {
-        return if (parameters.storeGuid.isNotBlank()) {
+        val withClient = parameters.hasDocumentClient
+        val salesFrom = clientSalesWindowStart(System.currentTimeMillis())
+        val clientOnly = (withClient && parameters.clientProducts).asInt()
+        val products = if (parameters.storeGuid.isNotBlank()) {
             productDao.getProductsWithRests(
                 filter = parameters.filter.asFilter(),
                 group = parameters.groupGuid,
@@ -50,6 +57,9 @@ class ProductRepositoryImpl @Inject constructor(
                 dbGuid = parameters.currentAccount,
                 company = parameters.companyGuid,
                 store = parameters.storeGuid,
+                client = parameters.clientGuid,
+                clientOnly = clientOnly,
+                salesFrom = salesFrom,
             )
         }else{
             productDao.getProducts(
@@ -60,7 +70,19 @@ class ProductRepositoryImpl @Inject constructor(
                 sortByName = parameters.sortByName.asInt(),
                 type = parameters.priceType,
                 dbGuid = parameters.currentAccount,
+                client = parameters.clientGuid,
+                clientOnly = clientOnly,
+                salesFrom = salesFrom,
             )
+        }
+        if (!withClient) return products
+        val sales = productDao.getClientSales(parameters.currentAccount, parameters.clientGuid, salesFrom)
+            .map { it.salesByProduct() }
+        return combine(products, sales) { list, salesMap ->
+            if (salesMap.isEmpty()) list
+            else list.map { product ->
+                salesMap[product.guid]?.let { product.copy(clientSales = it) } ?: product
+            }
         }
     }
 

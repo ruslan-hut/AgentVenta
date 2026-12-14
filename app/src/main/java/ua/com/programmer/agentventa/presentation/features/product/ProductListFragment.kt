@@ -31,6 +31,7 @@ import ua.com.programmer.agentventa.databinding.GoodsSelectTotalsDialogBinding
 import ua.com.programmer.agentventa.extensions.format
 import ua.com.programmer.agentventa.extensions.formatAsInt
 import ua.com.programmer.agentventa.presentation.common.viewmodel.SharedViewModel
+import ua.com.programmer.agentventa.presentation.common.viewmodel.hasDocumentClient
 
 @AndroidEntryPoint
 class ProductListFragment: Fragment(), MenuProvider {
@@ -157,7 +158,10 @@ class ProductListFragment: Fragment(), MenuProvider {
             params?.let {
                 menu.findItem(R.id.sorting)?.isChecked = it.sortByName
                 menu.findItem(R.id.show_rests)?.isChecked = it.restsOnly
-                menu.findItem(R.id.client_goods)?.isChecked = it.clientProducts
+                menu.findItem(R.id.client_goods)?.apply {
+                    isVisible = sharedModel.options.clientsProducts && it.hasDocumentClient
+                    isChecked = it.clientProducts
+                }
             }
         }
 

@@ -5,6 +5,7 @@ data class SharedParameters(
     val groupGuid: String = "",
     val docGuid: String = "",
     val docType: String = "",
+    val clientGuid: String = "",
     val companyGuid: String = "",
     val company: String = "",
     val storeGuid: String = "",
@@ -19,3 +20,7 @@ data class SharedParameters(
     val priceType: String = "",
     val currentAccount: String = "",
 )
+
+/** True when the product list picks for a document that has a client. */
+val SharedParameters.hasDocumentClient: Boolean
+    get() = docGuid.isNotBlank() && clientGuid.isNotBlank()

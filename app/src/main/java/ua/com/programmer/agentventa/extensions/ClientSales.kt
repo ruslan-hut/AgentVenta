@@ -1,0 +1,27 @@
+package ua.com.programmer.agentventa.extensions
+
+import ua.com.programmer.agentventa.data.local.entity.ClientSale
+import java.math.BigDecimal
+import java.math.RoundingMode
+
+const val CLIENT_SALES_WINDOW_DAYS = 30
+private const val DAY_MS = 24L * 60 * 60 * 1000
+private const val SALES_DELIMITER = " · "
+
+/** Start of the client sales window: [CLIENT_SALES_WINDOW_DAYS] days before [now], UTC ms. */
+fun clientSalesWindowStart(now: Long): Long = now - CLIENT_SALES_WINDOW_DAYS * DAY_MS
+
+/** A sale quantity without trailing zeros: 2, 1.5, 0.125. */
+fun formatSaleQuantity(quantity: Double): String {
+    return BigDecimal.valueOf(quantity)
+        .setScale(3, RoundingMode.HALF_UP)
+        .stripTrailingZeros()
+        .toPlainString()
+}
+
+/** Product guid → quantities of its sales, oldest first, joined with " · ". */
+fun List<ClientSale>.salesByProduct(): Map<String, String> {
+    return groupBy { it.itemGuid }.mapValues { (_, sales) ->
+        sales.sortedBy { it.date }.joinToString(SALES_DELIMITER) { formatSaleQuantity(it.quantity) }
+    }
+}

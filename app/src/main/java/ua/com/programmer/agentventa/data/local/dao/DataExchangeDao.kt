@@ -11,6 +11,7 @@ import ua.com.programmer.agentventa.data.local.entity.Cash
 import ua.com.programmer.agentventa.data.local.entity.Client
 import ua.com.programmer.agentventa.data.local.entity.ClientImage
 import ua.com.programmer.agentventa.data.local.entity.ClientLocation
+import ua.com.programmer.agentventa.data.local.entity.ClientSale
 import ua.com.programmer.agentventa.data.local.entity.Company
 import ua.com.programmer.agentventa.data.local.entity.Debt
 import ua.com.programmer.agentventa.data.local.entity.LOrderContent
@@ -226,6 +227,14 @@ interface DataExchangeDao {
 
     @Query("DELETE FROM discounts WHERE db_guid=:id AND timestamp<:time")
     suspend fun deleteDiscounts(id: String, time: Long): Int
+
+    //----------------------------------------------------- CLIENT SALES
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertClientSales(items: List<ClientSale>): List<Long>
+
+    @Query("DELETE FROM client_sales WHERE db_guid=:id AND timestamp<:time")
+    suspend fun deleteClientSales(id: String, time: Long): Int
 
     @Query("DELETE FROM clients WHERE db_guid=:id AND timestamp<:time")
     suspend fun deleteClients(id: String, time: Long): Int

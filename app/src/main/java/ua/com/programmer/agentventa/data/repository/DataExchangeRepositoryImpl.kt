@@ -5,6 +5,7 @@ import ua.com.programmer.agentventa.data.local.entity.Cash
 import ua.com.programmer.agentventa.data.local.entity.Client
 import ua.com.programmer.agentventa.data.local.entity.ClientImage
 import ua.com.programmer.agentventa.data.local.entity.ClientLocation
+import ua.com.programmer.agentventa.data.local.entity.ClientSale
 import ua.com.programmer.agentventa.data.local.entity.Company
 import ua.com.programmer.agentventa.data.local.entity.Debt
 import ua.com.programmer.agentventa.data.local.entity.Discount
@@ -63,6 +64,7 @@ class DataExchangeRepositoryImpl @Inject constructor(
             Constants.DATA_REST -> loadRests(data)
             Constants.DATA_PAYMENT_TYPE -> loadPaymentTypes(data)
             Constants.DATA_DISCOUNT -> loadDiscounts(data)
+            Constants.DATA_CLIENT_GOODS -> loadClientSales(data)
             else -> logger.e(logTag, "missed loader for ${data.first().getValueId()}")
         }
     }
@@ -190,6 +192,16 @@ class DataExchangeRepositoryImpl @Inject constructor(
         dataExchangeDao.upsertDiscountList(valid)
     }
 
+    private suspend fun loadClientSales(data: List<XMap>) {
+        val prepared = data.map { ClientSale.build(it) }
+        val valid = prepared.filter { it.isValid() }
+        if (valid.size < data.size) {
+            val invalid = prepared.first { !it.isValid() }
+            logger.w(logTag, "invalid client sale: ${data.size - valid.size}: client=${invalid.clientGuid} product=${invalid.itemGuid}")
+        }
+        dataExchangeDao.upsertClientSales(valid)
+    }
+
     override suspend fun cleanUp(accountGuid: String, timestamp: Long) {
         try {
             var del = dataExchangeDao.deletePriceTypes(accountGuid, timestamp)
@@ -200,6 +212,7 @@ class DataExchangeRepositoryImpl @Inject constructor(
             del += dataExchangeDao.deleteClients(accountGuid, timestamp)
             del += dataExchangeDao.deleteDebts(accountGuid, timestamp)
             del += dataExchangeDao.deleteDiscounts(accountGuid, timestamp)
+            del += dataExchangeDao.deleteClientSales(accountGuid, timestamp)
             del += dataExchangeDao.deleteStores(accountGuid, timestamp)
             del += dataExchangeDao.deleteRests(accountGuid, timestamp)
             del += dataExchangeDao.deleteCompanies(accountGuid, timestamp)

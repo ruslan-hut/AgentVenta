@@ -3,6 +3,7 @@ package ua.com.programmer.agentventa.data.local.dao
 import androidx.room.Dao
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
+import ua.com.programmer.agentventa.data.local.entity.ClientSale
 import ua.com.programmer.agentventa.data.local.entity.LPrice
 import ua.com.programmer.agentventa.data.local.entity.LProduct
 import ua.com.programmer.agentventa.data.local.entity.Product
@@ -71,12 +72,21 @@ interface ProductDao {
             WHERE isDefault = 1
         ) AS images ON product.guid = images.product_guid AND product.db_guid = images.db_guid
         WHERE
-            CASE :filter
-                WHEN '' THEN product.group_guid = :group
+            CASE :clientOnly
+                WHEN 1 THEN product.is_group = 0
+                    AND (:filter = '' OR product.description_lc LIKE :filter OR product.code1 LIKE :filter)
+                    AND product.guid IN (
+                        SELECT item_guid FROM client_sales
+                        WHERE db_guid = :dbGuid AND client_guid = :client AND date >= :salesFrom
+                    )
                 ELSE
-                    CASE :group
-                        WHEN '' THEN product.is_group = 0 AND (product.description_lc LIKE :filter OR product.code1 LIKE :filter)
-                        ELSE product.group_guid = :group AND (product.description_lc LIKE :filter OR product.code1 LIKE :filter)
+                    CASE :filter
+                        WHEN '' THEN product.group_guid = :group
+                        ELSE
+                            CASE :group
+                                WHEN '' THEN product.is_group = 0 AND (product.description_lc LIKE :filter OR product.code1 LIKE :filter)
+                                ELSE product.group_guid = :group AND (product.description_lc LIKE :filter OR product.code1 LIKE :filter)
+                            END
                     END
             END
             AND product.db_guid = :dbGuid
@@ -97,6 +107,9 @@ interface ProductDao {
         restOnly: Int,
         sortByName: Int,
         type: String,
+        client: String = "",
+        clientOnly: Int = 0,
+        salesFrom: Long = 0,
     ): Flow<List<LProduct>>
 
     @Query("""
@@ -159,12 +172,21 @@ interface ProductDao {
             WHERE isDefault = 1
         ) AS images ON product.guid = images.product_guid AND product.db_guid = images.db_guid
         WHERE
-            CASE :filter
-                WHEN '' THEN product.group_guid = :group
+            CASE :clientOnly
+                WHEN 1 THEN product.is_group = 0
+                    AND (:filter = '' OR product.description_lc LIKE :filter OR product.code1 LIKE :filter)
+                    AND product.guid IN (
+                        SELECT item_guid FROM client_sales
+                        WHERE db_guid = :dbGuid AND client_guid = :client AND date >= :salesFrom
+                    )
                 ELSE
-                    CASE :group
-                        WHEN '' THEN product.is_group = 0 AND (product.description_lc LIKE :filter OR product.code1 LIKE :filter)
-                        ELSE product.group_guid = :group AND (product.description_lc LIKE :filter OR product.code1 LIKE :filter)
+                    CASE :filter
+                        WHEN '' THEN product.group_guid = :group
+                        ELSE
+                            CASE :group
+                                WHEN '' THEN product.is_group = 0 AND (product.description_lc LIKE :filter OR product.code1 LIKE :filter)
+                                ELSE product.group_guid = :group AND (product.description_lc LIKE :filter OR product.code1 LIKE :filter)
+                            END
                     END
             END
             AND product.db_guid = :dbGuid
@@ -188,6 +210,9 @@ interface ProductDao {
         type: String,
         company: String,
         store: String,
+        client: String = "",
+        clientOnly: Int = 0,
+        salesFrom: Long = 0,
     ): Flow<List<LProduct>>
 
     @Query("""
@@ -335,4 +360,13 @@ interface ProductDao {
             AND product.group_guid <> ''
     """)
     fun getGroupsInOrder(currentDbGuid: String, order: String): Flow<List<String>>
+
+    /** Sales to [client] dated at or after [from], oldest first within each product. */
+    @Query("""
+        SELECT * FROM client_sales
+        WHERE db_guid = :dbGuid AND client_guid = :client AND date >= :from
+        ORDER BY item_guid, date
+    """)
+    fun getClientSales(dbGuid: String, client: String, from: Long): Flow<List<ClientSale>>
+
 }

@@ -168,7 +168,7 @@ Several classes share one file (not one-file-per-use-case): order create/save/de
 
 ### Database (Room)
 
-**Database:** AppDatabase (version 33)
+**Database:** AppDatabase (version 34)
 
 **Key Entity Categories:**
 - **Documents**: Order, Cash, Task (with isSent, isProcessed flags)
@@ -190,12 +190,12 @@ guid, is_current, extended_id, description, license, data_format, db_server, db_
 Most entities use `db_guid` in composite primary keys. Each UserAccount represents a connection to a different 1C database. Current account marked with `is_current=1`. DAOs automatically filter by current account.
 
 **Primary Key Patterns (important nuance):**
-- **Composite `db_guid` PKs**: Product, Client, Task, Company, Store, PriceType, PaymentType, ProductPrice, ProductImage, ClientImage, ClientLocation, Rest, Debt, Discount
+- **Composite `db_guid` PKs**: Product, Client, Task, Company, Store, PriceType, PaymentType, ProductPrice, ProductImage, ClientImage, ClientLocation, Rest, Debt, Discount, ClientSale (`client_sales`: db_guid, client_guid, item_guid, date)
 - **Autoincrement `_id` PKs**: Order, Cash, OrderContent, LocationHistory, LogEvent — these have `db_guid` as a regular indexed field, NOT part of the primary key
 - **Single PK**: UserAccount (guid only — its guid IS the `db_guid` for other tables)
 
 **Migration Strategy:**
-Manual migrations defined: MIGRATION_13_14 through MIGRATION_32_33. Schema location: `app/schemas/`
+Manual migrations defined: MIGRATION_13_14 through MIGRATION_33_34. Schema location: `app/schemas/`
 
 Key migrations since v20:
 - **20→21**: Added performance indexes on orders, clients, products, order_content tables
@@ -211,6 +211,7 @@ Key migrations since v20:
 - **30→31**: Added `reference` column to `cash` (parent-document presentation text)
 - **31→32**: Added `is_delivery` column to `orders` (delivery flag)
 - **32→33**: Added `fiscal_state` column to `orders` (fiscal registration progress, local only)
+- **33→34**: Added `client_sales` table (`client_goods_item`, one row per sale; picker shows the last 30 days)
 
 ### Repository Pattern
 
@@ -464,6 +465,9 @@ specificity first and ancestor depth second:
 
 **Sync:** Discount data synced as `DATA_DISCOUNT = "discount"` constant. Direct-1C HTTP mode: added to sync queue when `complexDiscounts` enabled. Relay REST mode: handled automatically via `DataExchangeRepository` routing. Cleanup follows standard timestamp-based pattern.
 
+#### Client Sales in the Product Picker
+`client_goods_item` (option `clientsProducts`) = one sale: client_guid, item_guid, date (UTC ms), quantity → `client_sales` (`ClientSale`), PK `(db_guid, client_guid, item_guid, date)`, timestamp cleanup like other catalogs. When the picker runs for an order with a client (`SharedParameters.clientGuid`, set by `OrderFragment`), `ProductRepositoryImpl.getProducts` combines the product list with `ProductDao.getClientSales` for the last 30 days (window computed on device, `extensions/ClientSales.kt`) into `LProduct.clientSales` — e.g. `2 · 4`, shown in `goods_select_list_item`. The menu item `client_goods` (visible with the option and a client) sets `clientProducts` → SQL `clientOnly` filter: flat list of products sold in the window. Not shown in the catalog (no document).
+
 #### Location Tracking
 Foreground-only GPS tracking via `LocationTracker` (`@Singleton`, in-process — not a service). Requests updates from `FusedLocationProviderClient` at 10-second intervals while `MainActivity` is started; stops in `onStop`. Filtering by accuracy threshold and minimum distance. History stored in LocationHistory table. Addresses resolved via GeocodeHelper interface (GeocodeHelperImpl using Geocoding API).
 
@@ -633,7 +637,7 @@ Two independent printing mechanisms in `/infrastructure/printer/`:
 │
 ├── /data/                               # Data Layer
 │   ├── /local/
-│   │   ├── /database/                   # AppDatabase (v33)
+│   │   ├── /database/                   # AppDatabase (v34)
 │   │   ├── /dao/                        # Room DAOs (15 DAOs)
 │   │   └── /entity/                     # Room entities (21 entities)
 │   ├── /remote/
@@ -740,7 +744,7 @@ Two independent printing mechanisms in `/infrastructure/printer/`:
 11. Create ViewModel (extend DocumentViewModel<T>) and Fragment in `/presentation/features/{type}/`
 
 ### When Modifying Database Schema
-1. Increment AppDatabase version (currently 33)
+1. Increment AppDatabase version (currently 34)
 2. Create MIGRATION_X_Y in AppDatabase
 3. Test migration on existing data
 4. Update schema export in `app/schemas/`
