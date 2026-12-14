@@ -322,6 +322,7 @@
     <string name="option_title_use_demands">Использовать требования</string>
     <string name="option_title_edit_locations">Редактировать координаты клиентов</string>
     <string name="option_title_clients_directions">Маршруты клиентов</string>
+    <string name="option_title_client_sales_days">Период продаж клиенту, дней</string>
     <string name="option_title_default_client">Клиент по умолчанию</string>
     <string name="option_title_use_companies">Использовать организации</string>
     <string name="option_title_use_stores">Использовать склады</string>

@@ -324,6 +324,7 @@
     <string name="option_title_use_demands">Використовувати вимоги</string>
     <string name="option_title_edit_locations">Редагувати координати клієнтів</string>
     <string name="option_title_clients_directions">Маршрути клієнтів</string>
+    <string name="option_title_client_sales_days">Період продажів клієнту, днів</string>
     <string name="option_title_default_client">Клієнт за умовчанням</string>
     <string name="option_title_use_companies">Використовувати організації</string>
     <string name="option_title_use_stores">Використовувати склади</string>

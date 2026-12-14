@@ -372,6 +372,7 @@
     <string name="option_title_use_demands">Use demands</string>
     <string name="option_title_edit_locations">Edit clients locations</string>
     <string name="option_title_clients_directions">Clients directions</string>
+    <string name="option_title_client_sales_days">Client sales period, days</string>
     <string name="option_title_default_client">Default client</string>
     <string name="option_title_use_companies">Use companies</string>
     <string name="option_title_use_stores">Use stores</string>

@@ -40,7 +40,8 @@ class ClientSalesTest {
     }
 
     @Test
-    fun `window is thirty days back`() {
-        assertThat(clientSalesWindowStart(31L * 86_400_000)).isEqualTo(86_400_000L)
+    fun `window goes the given days back`() {
+        assertThat(clientSalesWindowStart(31L * 86_400_000, 30)).isEqualTo(86_400_000L)
+        assertThat(clientSalesWindowStart(31L * 86_400_000, 10)).isEqualTo(21L * 86_400_000)
     }
 }

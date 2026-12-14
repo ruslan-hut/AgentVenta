@@ -57,6 +57,7 @@ class OptionsFragment: PreferenceFragmentCompat() {
                 addCheckBox(R.string.option_title_edit_locations, options.editLocations)
                 addCheckBox(R.string.option_title_clients_directions, options.clientsDirections)
                 addCheckBox(R.string.pref_title_clients_goods, options.clientsProducts)
+                addText(R.string.option_title_client_sales_days, options.clientSalesDays.toString(), notSet)
                 addText(R.string.option_title_default_client, options.defaultClient, notSet)
             }
 

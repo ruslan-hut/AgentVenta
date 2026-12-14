@@ -1,6 +1,7 @@
 package ua.com.programmer.agentventa.presentation.features.settings
 
 import ua.com.programmer.agentventa.data.local.entity.UserAccount
+import ua.com.programmer.agentventa.extensions.CLIENT_SALES_DAYS_DEFAULT
 import ua.com.programmer.agentventa.utility.XMap
 
 class UserOptionsBuilder {
@@ -37,6 +38,7 @@ class UserOptionsBuilder {
             clientsLocations = optionsMap.getBoolean("clientsLocations"),
             clientsDirections = optionsMap.getBoolean("clientsDirections"),
             clientsProducts = optionsMap.getBoolean("clientsProducts"),
+            clientSalesDays = optionsMap.getInt("clientSalesDays").takeIf { it > 0 } ?: CLIENT_SALES_DAYS_DEFAULT,
             defaultClient = optionsMap.getString("defaultClient"),
             useDemands = optionsMap.getBoolean("useDemands"),
             useCompanies = optionsMap.getBoolean("useCompanies"),

@@ -2,6 +2,7 @@ package ua.com.programmer.agentventa.data.repository
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -15,6 +16,7 @@ import ua.com.programmer.agentventa.extensions.asInt
 import ua.com.programmer.agentventa.extensions.clientSalesWindowStart
 import ua.com.programmer.agentventa.extensions.salesByProduct
 import ua.com.programmer.agentventa.presentation.common.viewmodel.hasDocumentClient
+import ua.com.programmer.agentventa.presentation.features.settings.UserOptionsBuilder
 import ua.com.programmer.agentventa.domain.repository.ProductRepository
 import ua.com.programmer.agentventa.domain.repository.UserAccountRepository
 import javax.inject.Inject
@@ -43,8 +45,17 @@ class ProductRepositoryImpl @Inject constructor(
     }
 
     override fun getProducts(parameters: SharedParameters): Flow<List<LProduct>> {
+        if (!parameters.hasDocumentClient) return getProducts(parameters, 0)
+        return userAccountRepository.currentAccount
+            .map { UserOptionsBuilder.build(it).clientSalesDays }
+            .distinctUntilChanged()
+            .flatMapLatest { days ->
+                getProducts(parameters, clientSalesWindowStart(System.currentTimeMillis(), days))
+            }
+    }
+
+    private fun getProducts(parameters: SharedParameters, salesFrom: Long): Flow<List<LProduct>> {
         val withClient = parameters.hasDocumentClient
-        val salesFrom = clientSalesWindowStart(System.currentTimeMillis())
         val clientOnly = (withClient && parameters.clientProducts).asInt()
         val products = if (parameters.storeGuid.isNotBlank()) {
             productDao.getProductsWithRests(

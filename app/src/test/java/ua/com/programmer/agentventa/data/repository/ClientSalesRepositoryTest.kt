@@ -2,12 +2,14 @@ package ua.com.programmer.agentventa.data.repository
 
 import androidx.room.Room
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -15,6 +17,9 @@ import org.robolectric.annotation.Config
 import ua.com.programmer.agentventa.data.local.database.AppDatabase
 import ua.com.programmer.agentventa.data.local.entity.ClientSale
 import ua.com.programmer.agentventa.data.local.entity.Product
+import ua.com.programmer.agentventa.data.local.entity.UserAccount
+import ua.com.programmer.agentventa.domain.repository.UserAccountRepository
+import ua.com.programmer.agentventa.presentation.features.settings.UserOptionsBuilder
 import ua.com.programmer.agentventa.presentation.common.viewmodel.SharedParameters
 
 /**
@@ -27,6 +32,7 @@ class ClientSalesRepositoryTest {
 
     private lateinit var db: AppDatabase
     private lateinit var repository: ProductRepositoryImpl
+    private val account = MutableStateFlow<UserAccount?>(UserAccount(guid = ACCOUNT, options = "{}"))
 
     private val now = System.currentTimeMillis()
     private val day = 86_400_000L
@@ -36,7 +42,8 @@ class ClientSalesRepositoryTest {
         db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        repository = ProductRepositoryImpl(db.productDao(), mock())
+        val accounts = mock<UserAccountRepository> { on { currentAccount } doReturn account }
+        repository = ProductRepositoryImpl(db.productDao(), accounts)
 
         db.dataExchangeDao().upsertProductList(listOf(
             product("p1", "Bread"),
@@ -76,6 +83,29 @@ class ClientSalesRepositoryTest {
         assertThat(products.getValue("p3").clientSales).isEqualTo("1 · 1.5")
         assertThat(products.getValue("p2").clientSales).isNull()
         assertThat(products.getValue("p4").clientSales).isNull()
+    }
+
+    @Test
+    fun `sales period comes from the server option`() = runBlocking<Unit> {
+        account.value = UserAccount(guid = ACCOUNT, options = """{"clientSalesDays":15}""")
+
+        val products = repository.getProducts(params(clientOnly = false)).first().associateBy { it.guid }
+        assertThat(products.getValue("p1").clientSales).isEqualTo("4")
+
+        account.value = UserAccount(guid = ACCOUNT, options = """{"clientSalesDays":40}""")
+        val wider = repository.getProducts(params(clientOnly = true)).first().associateBy { it.guid }
+        assertThat(wider.getValue("p1").clientSales).isEqualTo("2 · 4")
+        assertThat(wider.getValue("p2").clientSales).isEqualTo("5")
+    }
+
+    @Test
+    fun `missing or zero period falls back to thirty days`() {
+        assertThat(UserOptionsBuilder.build(UserAccount(guid = ACCOUNT, options = """{"read":true}""")).clientSalesDays)
+            .isEqualTo(30)
+        assertThat(UserOptionsBuilder.build(UserAccount(guid = ACCOUNT, options = """{"clientSalesDays":0}""")).clientSalesDays)
+            .isEqualTo(30)
+        assertThat(UserOptionsBuilder.build(UserAccount(guid = ACCOUNT, options = """{"clientSalesDays":7}""")).clientSalesDays)
+            .isEqualTo(7)
     }
 
     @Test

@@ -1,6 +1,7 @@
 package ua.com.programmer.agentventa.presentation.features.settings
 
 import org.json.JSONObject
+import ua.com.programmer.agentventa.extensions.CLIENT_SALES_DAYS_DEFAULT
 
 data class UserOptions(
     val isEmpty: Boolean,
@@ -29,6 +30,7 @@ data class UserOptions(
     val clientsLocations: Boolean = false,
     val clientsDirections: Boolean = false,
     val clientsProducts: Boolean = false,
+    val clientSalesDays: Int = CLIENT_SALES_DAYS_DEFAULT,
     val defaultClient: String = "",
     val useDemands: Boolean = false,
     val useCompanies: Boolean = false,
@@ -73,6 +75,7 @@ fun UserOptions.toJson(): String {
     json.put("clientsLocations", clientsLocations)
     json.put("clientsDirections", clientsDirections)
     json.put("clientsProducts", clientsProducts)
+    json.put("clientSalesDays", clientSalesDays)
     json.put("defaultClient", defaultClient)
     json.put("useDemands", useDemands)
     json.put("useCompanies", useCompanies)

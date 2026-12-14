@@ -147,6 +147,7 @@ record only when it has no usable value at all.
 | `clientsLocations` | boolean | Send client GPS coordinates |
 | `clientsDirections` | boolean | Send client address lists |
 | `clientsProducts` | boolean | Send the client sales (`client_goods_item`) |
+| `clientSalesDays` | number | Days of client sales the app shows (default 30); send sales for at least this period |
 | `loadImages` | boolean | Send product images |
 | `complexDiscounts` | boolean | Send per-client per-product discount rules (when false, only `Client.discount` is used) |
 
@@ -326,7 +327,8 @@ values read-only in the same groups.
 | Field | Type | Description |
 |-------|------|-------------|
 | defaultClient | string | Client guid preselected on new documents |
-| clientsProducts | boolean | Client sales for the last 30 days in the product picker + «client's products» filter |
+| clientsProducts | boolean | Client sales in the product picker + «client's products» filter |
+| clientSalesDays | number | Period of client sales shown in the picker, days back from the device's current date. Missing or `0` — 30 |
 | clientsLocations | boolean | Load client coordinates |
 | clientsDirections | boolean | Additional client location list |
 | editLocations | boolean | Client coordinate editing allowed |
@@ -551,13 +553,15 @@ One record = one sale of a product to a client. Sent when `clientsProducts: true
 | date | number | Date-time of the sale document, UTC milliseconds (same unit as `timestamp`) |
 | quantity | number | Quantity sold in this document |
 
-- Send every sale to the client for at least the last 30 days. Several documents
+- Send every sale to the client for at least the last `clientSalesDays` days
+  (option, default 30). Several documents
   on the same day are separate records; lines of one document for the same
   product are summed into one record.
 - `client_guid` + `item_guid` + `date` identify a sale: a record sent again with
   the same three values replaces the stored one.
-- The app counts the 30-day window itself from the device's current date, so the
-  marks do not go stale between syncs. Older records are simply not shown.
+- The app counts the `clientSalesDays` window itself from the device's current
+  date, so the marks do not go stale between syncs. Older records are simply not
+  shown.
 - Data is replaced as a whole like the other catalogs: on a full sync the
   `push/complete` cleanup (direct-1C: the end-of-sync cleanup) removes every
   record not sent in this batch.
@@ -903,6 +907,7 @@ parent for the ERP.
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 3.10 | 2026-12-14 | Added the `clientSalesDays` option: the period of client sales shown in the product picker (default 30). |
 | 3.9 | 2026-12-14 | `client_goods_item` redefined as one record per sale (`client_guid`, `item_guid`, `date` in UTC ms, `quantity`); `sort_order`, `no_shipment`, `shipment_*` removed. The app shows the client's sales for the last 30 days in the order product picker and restores the «client's products» filter. |
 | 3.8 | 2026-07-27 | Corrected the discount priority table: resolution is a recursive ancestor walk (8 levels incl. a global `""`/`""` rule), not a flat 5-level SQL lookup. Added the missing `notes` field to the order upload table; `watchList` retyped `array` → `string`; documented that line-item `is_demand`/`is_packed` are JSON booleans, not `1`/`0`. |
 | 3.7 | 2026-07-27 | Options table regrouped by function (session, general, prices & discounts, orders, clients, companies & stores, location, fiscal) and completed — documented `userId`, `allowReturn`, `printingEnabled`, `setClientPrice`, `defaultClient`, `allowPaymentType`, `defaultPaymentType`, `debugLogsEnabled` and the fiscal group; corrected `clientLocations` → `clientsLocations`. |
