@@ -397,7 +397,7 @@ Three boolean-ish `Int` columns on `orders`, each gated by its own server option
 | `is_fiscal` | — | `is_fiscal` | Set by the fiscal flow, not user-toggled |
 
 The delivery **date** (`delivery_date`) is separate from the delivery flag: `useDeliveryDate` shows the
-field, `requireDeliveryDate` makes it mandatory (enforced in `ValidateOrderUseCase`).
+field, `requireDeliveryDate` makes it mandatory (enforced in `ValidateOrderUseCase`) and also shows it, so a base that sends only `requireDeliveryDate` can still save orders.
 
 #### Cash Parent Document
 A cash receipt can be linked to one of the client's debt documents (the document being paid). No dedicated selectable flag exists — **selectability = `is_total=0 AND (has_content=1 OR sum>0)`**: any document the client still owes on, plus explicitly content-flagged docs; prepayment/credit lines (`sum<0`, `has_content=0`) are excluded. (`has_content` alone was insufficient — some bases, e.g. Rich Hills, send real invoices with `has_content=0`.) The picker (`ParentDocumentListFragment` + `ParentDocumentListViewModel`, `/presentation/features/cash/`) reuses the client debt list infra (`ClientDebtsAdapter`, `withGroupHeaders`) and queries `ClientDao.getSelectableClientDebts` (client + rule above + optional company match) via `ClientRepository.getSelectableDebts`.

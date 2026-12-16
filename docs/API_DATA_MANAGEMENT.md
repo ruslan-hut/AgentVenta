@@ -315,7 +315,7 @@ values read-only in the same groups.
 | allowReturn | boolean | Show the return flag switch in the order form |
 | allowDelivery | boolean | Show the delivery flag switch in the order form |
 | useDeliveryDate | boolean | Show the delivery date field in the order form |
-| requireDeliveryDate | boolean | Delivery date is mandatory — an order without `delivery_date` cannot be saved |
+| requireDeliveryDate | boolean | Delivery date is mandatory — an order without `delivery_date` cannot be saved; also shows the field, even without `useDeliveryDate` |
 | useDemands | boolean | Use "Need" flag in requests |
 | usePackageMark | boolean | Use "Package" flag in requests |
 | checkOrderLocation | boolean | Validate location at order entry |

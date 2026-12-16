@@ -117,7 +117,7 @@ class OrderPageTitle: Fragment() {
                 docIsFiscal.visibleIf(order.isFiscal == 1)
                 elementReturns.visibleIf(options.allowReturn)
                 elementDelivery.visibleIf(options.allowDelivery)
-                elementDeliveryDate.visibleIf(options.useDeliveryDate)
+                elementDeliveryDate.visibleIf(options.useDeliveryDate || options.requireDeliveryDate)
                 elementPaymentType.visibleIf(options.allowPaymentType)
 
                 if (order.isProcessed > 0 || order.isFiscalLocked()) {
