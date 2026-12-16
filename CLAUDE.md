@@ -55,7 +55,11 @@ AgentVenta is an Android mobile application for field sales agents and retail po
 ```
 
 ### Version Management
-Version is auto-incremented on build via `app/version.properties`. Format: `3.0.PATCH` where PATCH increments each build.
+Set by hand in `gradle.properties` (`VERSION_MINOR`, `VERSION_PATCH`); nothing auto-increments. `versionName = 3.MINOR.PATCH`:
+- MINOR +1 (PATCH back to 0) when features were added since the last Play release;
+- PATCH +1 for each release rolled out to Play.
+
+`versionCode = 30000 + MINOR*100 + PATCH` is derived, never set by hand (3.1.0 → 30100); both parts must stay 0..99, the build fails otherwise. The old scheme ended at 3.0.11229 / versionCode 11229.
 
 ### Product Flavors
 - **standart**: Standard production build (targetSdk 35)
@@ -828,7 +832,7 @@ Demo mode available for evaluation:
 - **Navigation graph**: `/res/navigation/navigation.xml`
 - **Server options**: `/presentation/features/settings/UserOptions.kt` + `UserOptionsBuilder.kt`
 - **Local app settings**: `/res/xml/pref_general.xml` + `ApplicationSettingsFragment.kt`
-- **Version config**: `app/version.properties`
+- **Version config**: `VERSION_MINOR` / `VERSION_PATCH` in `gradle.properties`
 - **Database migrations**: `/data/local/database/AppDatabase.kt` (MIGRATION_X_Y)
 - **ProGuard rules**: `app/proguard-rules.pro`
 - **Gradle properties**: `gradle.properties`, `local.properties`

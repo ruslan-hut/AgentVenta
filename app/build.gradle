@@ -9,24 +9,17 @@ plugins {
 
 android {
     compileSdk = 37
-    def _patch
-    def versionPropsFile = file("version.properties")
-    if (versionPropsFile.canRead()) {
-        Properties versionProps = new Properties()
-        versionProps.load(new FileInputStream(versionPropsFile))
-        _patch = versionProps['PATCH'].toInteger() + 1
-        versionProps['PATCH'] = _patch.toString()
-        versionProps.store(versionPropsFile.newWriter(), null)
-    } else {
-        throw new Exception("Could not read version.properties!")
+    def versionMinor = (project.property('VERSION_MINOR') as String).toInteger()
+    def versionPatch = (project.property('VERSION_PATCH') as String).toInteger()
+    if (versionMinor < 0 || versionMinor > 99 || versionPatch < 0 || versionPatch > 99) {
+        throw new GradleException("VERSION_MINOR and VERSION_PATCH in gradle.properties must be 0..99 (versionCode = 30000 + MINOR*100 + PATCH)")
     }
-    def _versionName = "3.0." + _patch
     defaultConfig {
         applicationId "ua.com.programmer.agentventa"
         minSdkVersion 24
         targetSdkVersion 37
-        versionCode _patch
-        versionName _versionName
+        versionCode 30000 + versionMinor * 100 + versionPatch
+        versionName "3.${versionMinor}.${versionPatch}"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
         multiDexEnabled = true
